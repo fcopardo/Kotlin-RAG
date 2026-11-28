@@ -1412,9 +1412,12 @@ changes.
   | qwen3-embedding:0.6b | 1024 | 304 s | 0.60 / 0.65 | 0.80 / 0.80 | 0.70 / 0.70 | 0.80 / 0.75 |
   | granite-embedding:278m | 768 | 102 s | 0.30 / 0.35 | 0.60 / 0.60 | 0.40 / 0.40 | 0.70 / 0.70 |
 
+  *Compose* grown to 40 questions (step 4: 21 keyword, 19 paraphrase), hybrid recall@5: mxbai 0.80, nomic 0.73,
+  bge-m3 0.75, **embeddinggemma 0.83**, snowflake-arctic-embed2 0.75, nomic-embed-text-v2-moe 0.73,
+  qwen3-embedding 0.75 (lexical 0.60). The Compose floors hold (hybrid ≥ 0.80 with mxbai).
+
   The English models don't cross languages (0.10). Every multilingual model does; on Spanish paraphrases the best
   reaches 0.4 (embeddinggemma) and keyword search adds nothing to them. The sets are small (10–20 questions, so one
-  question is 0.05–0.10): the leaders are within a question or two of each other, which is why *Compose* grows to 40
-  before the choice (step 4).
+  question is 0.05–0.10): the leaders are within a question or two of each other, so *Compose* was grown to 40 before the choice.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.

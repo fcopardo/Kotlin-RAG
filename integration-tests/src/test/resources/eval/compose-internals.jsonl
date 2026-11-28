@@ -18,3 +18,23 @@
 {"id": "q18", "query": "what happens when parallel writers clash on one observable thing", "expectedPages": [170], "expectedChapter": "5. State snapshot system", "kind": "paraphrase"}
 {"id": "q19", "query": "rememberCoroutineScope cancelled when leaving the composition", "expectedPages": [180], "expectedChapter": "6. Effects and effect handlers", "kind": "keyword"}
 {"id": "q20", "query": "manipulating a site's page layout from a JavaScript target", "expectedPages": [197, 198], "expectedChapter": "7. Advanced Compose Runtime use cases", "kind": "paraphrase"}
+{"id": "q21", "query": "idempotent Composable functions and recomposition", "expectedPages": [14], "expectedChapter": "1. Composable functions", "kind": "keyword"}
+{"id": "q22", "query": "how to stop every list entry below an insertion at the top from running again when nothing about it changed", "expectedPages": [19, 20], "expectedChapter": "1. Composable functions", "kind": "paraphrase"}
+{"id": "q23", "query": "properties of Composable functions imposed by the annotation", "expectedPages": [12], "expectedChapter": "1. Composable functions", "kind": "keyword"}
+{"id": "q24", "query": "a guarantee, stronger than read-only fields, that nothing exposed by a type ever changes once built", "expectedPages": [31], "expectedChapter": "2. The Compose compiler", "kind": "paraphrase"}
+{"id": "q25", "query": "context trace record LAMBDA_CAPABLE_OF_COMPOSER_CAPTURE", "expectedPages": [35], "expectedChapter": "2. The Compose compiler", "kind": "keyword"}
+{"id": "q26", "query": "how does the build step cache anonymous blocks, keyed by the variables they close over", "expectedPages": [47], "expectedChapter": "2. The Compose compiler", "kind": "paraphrase"}
+{"id": "q27", "query": "NonRestartableComposable startReplaceableGroup", "expectedPages": [54], "expectedChapter": "2. The Compose compiler", "kind": "keyword"}
+{"id": "q28", "query": "Anchor updated when groups are moved or removed", "expectedPages": [62], "expectedChapter": "3. The Compose runtime", "kind": "keyword"}
+{"id": "q29", "query": "what shape does a postponed edit take, and what is it handed when it finally runs", "expectedPages": [65], "expectedChapter": "3. The Compose runtime", "kind": "paraphrase"}
+{"id": "q30", "query": "WrappedComposition links a Composition to AndroidComposeView", "expectedPages": [77], "expectedChapter": "3. The Compose runtime", "kind": "keyword"}
+{"id": "q31", "query": "why must the per-window re-execution engine shut down once its widget hierarchy is unhooked", "expectedPages": [82], "expectedChapter": "3. The Compose runtime", "kind": "paraphrase"}
+{"id": "q32", "query": "ComposeView setContent creates a root Composition", "expectedPages": [90], "expectedChapter": "4. Compose UI", "kind": "keyword"}
+{"id": "q33", "query": "why does a whole subtree have to report to one single host, the same as the element it hangs from", "expectedPages": [103], "expectedChapter": "4. Compose UI", "kind": "paraphrase"}
+{"id": "q34", "query": "LayoutNodeWrapper draws children ordered by Z index", "expectedPages": [109], "expectedChapter": "4. Compose UI", "kind": "keyword"}
+{"id": "q35", "query": "moving an element smoothly from where it sits now to where a pre-computed pass says it will end up", "expectedPages": [128], "expectedChapter": "4. Compose UI", "kind": "paraphrase"}
+{"id": "q36", "query": "composed modifier clickable remembers state", "expectedPages": [137], "expectedChapter": "4. Compose UI", "kind": "keyword"}
+{"id": "q37", "query": "read-only snapshot from takeSnapshot throws on write", "expectedPages": [153], "expectedChapter": "5. State snapshot system", "kind": "keyword"}
+{"id": "q38", "query": "is there one top-level ancestor holding app-wide observable values that can never sit inside another", "expectedPages": [160], "expectedChapter": "5. State snapshot system", "kind": "paraphrase"}
+{"id": "q39", "query": "what happens to an outgoing web call started by a widget that disappears before the reply arrives", "expectedPages": [176], "expectedChapter": "6. Effects and effect handlers", "kind": "paraphrase"}
+{"id": "q40", "query": "can you drive the engine with a tree builder that creates nothing, just to react to changing data", "expectedPages": [189], "expectedChapter": "7. Advanced Compose Runtime use cases", "kind": "paraphrase"}

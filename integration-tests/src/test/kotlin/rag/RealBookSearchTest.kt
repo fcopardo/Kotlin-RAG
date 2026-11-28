@@ -112,7 +112,7 @@ class RealBookSearchTest {
     }
 
     /**
-     * The evaluation set (SPEC §11): 20 questions with known answer pages, 9 of them paraphrases
+     * The evaluation set (SPEC §11): 40 questions with known answer pages, 19 of them paraphrases
      * sharing no content words with their answer. Floors are the values measured with the default
      * model, so a drop fails the build.
      */
