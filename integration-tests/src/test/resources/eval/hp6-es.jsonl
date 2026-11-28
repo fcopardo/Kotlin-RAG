@@ -1,0 +1,21 @@
+// Spanish set (Phase 11 step 2): questions and pages of "Harry Potter y el Príncipe Mestizo" (Spanish PDF, 430 pages; not in the repository, RAG_BOOK_ES_PDF).
+{"id": "k01", "query": "Amortentia poción de amor", "expectedPages": [124], "expectedChapter": "Capítulo 9: El Príncipe mestizo", "kind": "keyword"}
+{"id": "k02", "query": "Felix Felicis suerte líquida", "expectedPages": [125], "expectedChapter": "Capítulo 9: El Príncipe mestizo", "kind": "keyword"}
+{"id": "k03", "query": "bezoar en la garganta antídotos", "expectedPages": [256], "expectedChapter": "Capitulo 18: Sorpresa de Cumpleaños", "kind": "keyword"}
+{"id": "k04", "query": "reparar el armario evanescente", "expectedPages": [390], "expectedChapter": "Capítulo 27: La Impresionante Torre Brillante", "kind": "keyword"}
+{"id": "k05", "query": "Desmaius Snape corre Draco", "expectedPages": [399], "expectedChapter": "Capítulo 28: El Vuelo del Príncipe", "kind": "keyword"}
+{"id": "k06", "query": "anillo con piedra negra de Gaunt", "expectedPages": [138], "expectedChapter": "CAPÍTULO 10: La Casa de Gaunt", "kind": "keyword"}
+{"id": "k07", "query": "Aragog acromántulas en el bosque", "expectedPages": [322], "expectedChapter": "Capitulo 22: Después del Entierro", "kind": "keyword"}
+{"id": "k08", "query": "Aguamenti copa guardapelo", "expectedPages": [383], "expectedChapter": "Capitulo 26: La Cueva", "kind": "keyword"}
+{"id": "k09", "query": "Patrulla de Refuerzo de la Ley Mágica Poción Multijugos", "expectedPages": [28], "expectedChapter": "Capítulo 3: Lo Hará y No lo Hará", "kind": "keyword"}
+{"id": "k10", "query": "Sectumsempra Malfoy sangre", "expectedPages": [349], "expectedChapter": "Capítulo 24: SECTUMSEMPRA", "kind": "keyword"}
+{"id": "p01", "query": "consecuencias de unos dulces adulterados con filtro sentimental obsequiados por una muchacha prendada", "expectedPages": [266, 267, 268], "expectedChapter": "Capitulo 18: Sorpresa de Cumpleaños", "kind": "paraphrase"}
+{"id": "p02", "query": "cómo avisa la comunidad hechicera al gobernante británico no mágico que alguien lo visitará", "expectedPages": [3], "expectedChapter": "Capítulo 1: El Otro Ministro", "kind": "paraphrase"}
+{"id": "p03", "query": "lesión del director que percibieron los alumnos en el banquete inicial", "expectedPages": [111], "expectedChapter": "Capítulo 8. Snape Victorioso", "kind": "paraphrase"}
+{"id": "p04", "query": "profesor jubilado finge ser un mueble para ocultarse", "expectedPages": [43], "expectedChapter": "Capítulo 4: Horace Slughorn", "kind": "paraphrase"}
+{"id": "p05", "query": "licor destinado al director resultó contaminado", "expectedPages": [270, 271], "expectedChapter": "", "kind": "paraphrase"}
+{"id": "p06", "query": "sirvientes mágicos asignados a rastrear al rival de Slytherin", "expectedPages": [284, 285, 286], "expectedChapter": "Capitulo 19: El elfo vigila", "kind": "paraphrase"}
+{"id": "p07", "query": "negocio de artículos chistosos regentado por los gemelos pelirrojos", "expectedPages": [78], "expectedChapter": "Capítulo 6: El Desvío de Draco", "kind": "paraphrase"}
+{"id": "p08", "query": "quién consiguió el puesto de guardameta en las pruebas de selección", "expectedPages": [151], "expectedChapter": "Capítulo 11: La mano colaboradora de Hermione", "kind": "paraphrase"}
+{"id": "p09", "query": "materias superadas al elegir estudios avanzados con la jefa de su casa", "expectedPages": [117], "expectedChapter": "Capítulo 9: El Príncipe mestizo", "kind": "paraphrase"}
+{"id": "p10", "query": "adónde viajará el protagonista para honrar la sepultura de sus progenitores fallecidos", "expectedPages": [429], "expectedChapter": "Capítulo 30: La Tumba Blanca", "kind": "paraphrase"}

@@ -42,7 +42,29 @@ data class EmbeddingModel(
          */
         val DEFAULT = MXBAI_EMBED_LARGE
 
-        private val known = listOf(NOMIC_EMBED_TEXT, MXBAI_EMBED_LARGE).associateBy { it.name }
+        /** Multilingual candidates measured in Phase 11 (SPEC §19.4), with the prefixes their model cards give. */
+        val BGE_M3 = EmbeddingModel(name = "bge-m3")
+        val EMBEDDINGGEMMA = EmbeddingModel(
+            name = "embeddinggemma",
+            documentPrefix = "title: none | text: ",
+            queryPrefix = "task: search result | query: ",
+        )
+        val QWEN3_EMBEDDING = EmbeddingModel(
+            name = "qwen3-embedding",
+            queryPrefix = "Instruct: Given a search query, retrieve relevant passages that answer the query\nQuery: ",
+        )
+        val SNOWFLAKE_ARCTIC_EMBED2 = EmbeddingModel(name = "snowflake-arctic-embed2", queryPrefix = "query: ")
+        val GRANITE_EMBEDDING = EmbeddingModel(name = "granite-embedding")
+        val NOMIC_EMBED_TEXT_V2 = EmbeddingModel(
+            name = "nomic-embed-text-v2-moe",
+            documentPrefix = "search_document: ",
+            queryPrefix = "search_query: ",
+        )
+
+        private val known = listOf(
+            NOMIC_EMBED_TEXT, MXBAI_EMBED_LARGE, BGE_M3, EMBEDDINGGEMMA, QWEN3_EMBEDDING, SNOWFLAKE_ARCTIC_EMBED2,
+            GRANITE_EMBEDDING, NOMIC_EMBED_TEXT_V2,
+        ).associateBy { it.name }
 
         /** Known config for [name] (ignoring an Ollama tag or an "@variant"), or one without prefixes. */
         fun forName(name: String): EmbeddingModel = known[name.substringBefore(':').substringBefore('@')] ?: EmbeddingModel(name)

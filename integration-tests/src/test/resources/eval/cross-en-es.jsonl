@@ -1,0 +1,11 @@
+// Cross-language set (Phase 11 step 3): English questions answered by the Spanish book of hp6-es.jsonl (RAG_BOOK_ES_PDF).
+{"id": "y01", "query": "Amortentia, the most powerful love potion", "expectedPages": [124], "expectedChapter": "Capítulo 9: El Príncipe mestizo", "kind": "en-to-es"}
+{"id": "y02", "query": "a bezoar pushed down the throat as an antidote", "expectedPages": [256], "expectedChapter": "Capitulo 18: Sorpresa de Cumpleaños", "kind": "en-to-es"}
+{"id": "y03", "query": "the ugly ring with a black stone that Gaunt shows Ogden", "expectedPages": [138], "expectedChapter": "CAPÍTULO 10: La Casa de Gaunt", "kind": "en-to-es"}
+{"id": "y04", "query": "Aragog the acromantula dies in the forest and Hagrid wants to bury him", "expectedPages": [322], "expectedChapter": "Capitulo 22: Después del Entierro", "kind": "en-to-es"}
+{"id": "y05", "query": "the Sectumsempra curse makes blood pour from Malfoy's face and chest", "expectedPages": [349], "expectedChapter": "Capítulo 24: SECTUMSEMPRA", "kind": "en-to-es"}
+{"id": "y06", "query": "how the wizarding world tells the Muggle Prime Minister that someone will visit him", "expectedPages": [3], "expectedChapter": "Capítulo 1: El Otro Ministro", "kind": "en-to-es"}
+{"id": "y07", "query": "the injury to the headmaster's hand that the students notice at the welcome feast", "expectedPages": [111], "expectedChapter": "Capítulo 8. Snape Victorioso", "kind": "en-to-es"}
+{"id": "y08", "query": "a retired teacher pretends to be an armchair to hide", "expectedPages": [43], "expectedChapter": "Capítulo 4: Horace Slughorn", "kind": "en-to-es"}
+{"id": "y09", "query": "who wins the Keeper position at the team tryouts", "expectedPages": [151], "expectedChapter": "Capítulo 11: La mano colaboradora de Hermione", "kind": "en-to-es"}
+{"id": "y10", "query": "where Harry wants to go after the year ends to visit his parents' graves", "expectedPages": [429], "expectedChapter": "Capítulo 30: La Tumba Blanca", "kind": "en-to-es"}

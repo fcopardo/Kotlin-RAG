@@ -1,0 +1,11 @@
+// Cross-language set (Phase 11 step 3): Spanish questions answered by the English Compose book (pages as in compose-internals.jsonl).
+{"id": "x01", "query": "¿por qué el motor guarda una referencia a cada rutina de la interfaz para poder volver a ejecutarla?", "expectedPages": [16, 17], "expectedChapter": "1. Composable functions", "kind": "es-to-en"}
+{"id": "x02", "query": "memoización posicional", "expectedPages": [17, 18], "expectedChapter": "1. Composable functions", "kind": "es-to-en"}
+{"id": "x03", "query": "¿qué propiedades debe cumplir un tipo estable?", "expectedPages": [41], "expectedChapter": "2. The Compose compiler", "kind": "es-to-en"}
+{"id": "x04", "query": "diferencia entre la tabla de ranuras y la lista de cambios", "expectedPages": [59], "expectedChapter": "3. The Compose runtime", "kind": "es-to-en"}
+{"id": "x05", "query": "¿qué técnica tomada de los procesadores de texto define cómo se guardan las invocaciones ejecutadas de la interfaz?", "expectedPages": [59], "expectedChapter": "3. The Compose runtime", "kind": "es-to-en"}
+{"id": "x06", "query": "recomponer en paralelo con un contexto de corrutinas proporcionado desde fuera", "expectedPages": [86], "expectedChapter": "3. The Compose runtime", "kind": "es-to-en"}
+{"id": "x07", "query": "¿cómo estimar el tamaño que tendría un elemento sin límites, para que cada ítem de una fila iguale al más grande?", "expectedPages": [115, 116], "expectedChapter": "4. Compose UI", "kind": "es-to-en"}
+{"id": "x08", "query": "control de concurrencia multiversión y aislamiento", "expectedPages": [150], "expectedChapter": "5. State snapshot system", "kind": "es-to-en"}
+{"id": "x09", "query": "¿qué ocurre cuando escritores en paralelo chocan sobre un mismo valor observable?", "expectedPages": [170], "expectedChapter": "5. State snapshot system", "kind": "es-to-en"}
+{"id": "x10", "query": "ámbito de corrutinas recordado que se cancela al salir de la composición", "expectedPages": [180], "expectedChapter": "6. Effects and effect handlers", "kind": "es-to-en"}
