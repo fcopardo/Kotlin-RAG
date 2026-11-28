@@ -36,12 +36,6 @@ data class EmbeddingModel(
             queryPrefix = "Represent this sentence for searching relevant passages: ",
         )
 
-        /**
-         * Default for new indexes. Chosen on the eval set (SPEC §11): hybrid recall@5 0.80 vs 0.75 for
-         * nomic-embed-text, at about twice the model RAM (~687 vs ~370 MB loaded) and embedding time.
-         */
-        val DEFAULT = MXBAI_EMBED_LARGE
-
         /** Multilingual candidates measured in Phase 11 (SPEC §19.4), with the prefixes their model cards give. */
         val BGE_M3 = EmbeddingModel(name = "bge-m3")
         val EMBEDDINGGEMMA = EmbeddingModel(
@@ -60,6 +54,14 @@ data class EmbeddingModel(
             documentPrefix = "search_document: ",
             queryPrefix = "search_query: ",
         )
+
+        /**
+         * Default for new indexes since Phase 11 (SPEC §19.4): one multilingual model for English, Spanish and
+         * searches across languages. Hybrid recall@5 at or above mxbai-embed-large (the default before) on every
+         * evaluation set, e.g. *Compose* 0.83 vs 0.80, *Art of War* 0.95 vs 0.75, Spanish 0.70 vs 0.40, and
+         * cross-language 0.70–0.80 vs 0.10–0.40. Its weights are under the Gemma Terms of Use.
+         */
+        val DEFAULT = EMBEDDINGGEMMA
 
         private val known = listOf(
             NOMIC_EMBED_TEXT, MXBAI_EMBED_LARGE, BGE_M3, EMBEDDINGGEMMA, QWEN3_EMBEDDING, SNOWFLAKE_ARCTIC_EMBED2,

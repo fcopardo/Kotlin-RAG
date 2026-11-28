@@ -33,9 +33,14 @@ Besides books, `rag index` reads papers and contracts (Markdown, plain text, HTM
   ```bash
   brew install ollama
   ollama serve                      # leave it running
-  ollama pull mxbai-embed-large     # ~670 MB, the default embedding model
-  ollama pull nomic-embed-text      # optional: ~270 MB, lighter alternative
+  ollama pull embeddinggemma        # ~620 MB, the default embedding model (English, Spanish and 100+ languages)
+  ollama pull mxbai-embed-large     # optional: ~670 MB, English; the model phones search with (docs/ANDROID.md)
+  ollama pull nomic-embed-text      # optional: ~270 MB, lighter English alternative
   ```
+
+  `embeddinggemma`'s weights are under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms); Ollama
+  downloads them, this project doesn't ship them. A database embedded with another model is searched with
+  that model (`--embed-model mxbai-embed-large`); `rag books` lists each book's models.
 
 - **Books:**
   - **PDFs with a text layer.** Scanned (image-only) PDFs aren't supported, since there's no OCR; PDFs that need a password to open are rejected. OCR text layers work, with their recognition errors.

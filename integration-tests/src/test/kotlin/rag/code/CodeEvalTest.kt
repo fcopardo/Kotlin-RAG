@@ -110,7 +110,7 @@ class CodeEvalTest {
     private companion object {
         /** Measured 2026-11-23: lexical recall@5 0.85 (keyword 1.00, paraphrase 0.70), MRR 0.65. */
         const val LEXICAL_FLOOR = 0.85
-        /** Measured 2026-11-27 with mxbai-embed-large: hybrid recall@5 0.90 (paraphrase 0.80), MRR 0.77; vector 0.95. */
-        const val HYBRID_FLOOR = 0.90
+        /** Measured 2026-11-28 with embeddinggemma: hybrid recall@5 0.95 (paraphrase 0.90), MRR 0.78; vector 0.95 (mxbai 0.90). */
+        const val HYBRID_FLOOR = 0.95
     }
 }

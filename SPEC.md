@@ -505,8 +505,10 @@ What each book is about, so searches can be limited to a subject (`rag search --
   |---|---|---|---|
   | `mxbai-embed-large` | 0.56 (gardening, cooking) | 0.67 (software → the programming books; military → Military science 0.74) | **0.65** |
   | `nomic-embed-text` (int8) | 0.79 | 0.84 (job interviews → Coding interviews; history → Ancient history 0.86) | **0.83** |
+  | `embeddinggemma` | 0.69 (cooking → Computer programming) | 0.75 (mobile apps → Android development; military → Military science 0.88) | **0.72** |
 
-  - nomic's margin is narrower: "user interfaces" → *Compose* (0.80) is missed.
+  - nomic's margin is narrower: "user interfaces" → *Compose* (0.80) is missed. embeddinggemma's too: "software" →
+    *Compose* (0.68) is missed (calibrated 2026-11-28, `.qwen-runs/checks/subject-calib.py`).
   - Models without a calibrated value match subjects by name only.
 - The filter limits which books are searched. Keyword, vector, exact and summary search then run as usual inside them.
 
@@ -1423,5 +1425,15 @@ changes.
   1.00 (0.95), contracts 0.95 (0.95), code 0.95 (0.90), *Art of War* 0.95 (0.75), *Compose* 0.83 (0.80). It is never
   below mxbai, so it could serve as the English expert too. Its weights are under the Gemma Terms of Use (use
   restrictions passed on to recipients, a notice file with every distribution), not Apache 2.0 like mxbai and nomic.
+- **Phase 11 step 6, decided 2026-11-28: `embeddinggemma` everywhere.** It is the desktop default
+  (`EmbeddingModel.DEFAULT`) for English, Spanish and every search across languages, so a document has one vector
+  set and a phone would hold one model; the policy and provider of Phase 10 stay, so a language can get its own expert
+  later. At the default 512 dimensions it scores *Compose* 0.775 (0.825 at its full 768; mxbai 0.80 either way), one
+  question below mxbai, within D3; every other set is at or above. Floors are its measured scores: papers 1.00,
+  contracts 0.95, code 0.95, *Art of War* 0.95, *Compose* 0.775 (512 dims), and at full dimension hp6-es 0.70,
+  cross-es-en 0.70, cross-en-es 0.80, *Compose* 0.825. Subject-filter threshold 0.72 (§8.5). A database embedded with
+  mxbai is searched with `--embed-model mxbai-embed-large` (a mismatch is reported, never searched). Phones keep
+  mxbai and nomic until Phase 12 ports `embeddinggemma` (SentencePiece tokenizer, ONNX), so a library for a phone is
+  still built with `--embed-model mxbai-embed-large`.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.

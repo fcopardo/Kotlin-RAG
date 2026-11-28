@@ -158,8 +158,8 @@ embedding model, then register the server with absolute paths.
 
 3. **Provide the embedding model** the books were embedded with (`rag books` lists each book's
    models).
-   - **For Ollama models** (the default, `mxbai-embed-large`): install Ollama, run
-     `ollama pull mxbai-embed-large`, and keep Ollama running while the server is used.
+   - **For Ollama models** (the default, `embeddinggemma`; `mxbai-embed-large` before Phase 11): install
+     Ollama, run `ollama pull <model>`, and keep Ollama running while the server is used.
      Without it, search falls back to keywords with a warning.
    - **For ONNX builds** (`nomic-embed-text@onnx-int8`): add them on the first machine with
      `rag embed … --add --onnx-dir …` (README), and copy the model folder

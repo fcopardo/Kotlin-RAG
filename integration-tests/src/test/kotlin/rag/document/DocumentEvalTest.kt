@@ -140,9 +140,9 @@ class DocumentEvalTest {
         const val PAPER_LEXICAL_FLOOR = 0.70
         /** Measured 2026-11-27: lexical recall@5 0.65 (keyword 1.00, paraphrase 0.30), MRR 0.62. */
         const val CONTRACT_LEXICAL_FLOOR = 0.65
-        /** Measured 2026-11-27 with mxbai-embed-large: hybrid recall@5 0.95 (paraphrase 0.90), MRR 0.74; vector 0.90. */
-        const val PAPER_HYBRID_FLOOR = 0.95
-        /** Measured 2026-11-27 with mxbai-embed-large: hybrid recall@5 0.95 (paraphrase 0.90), MRR 0.93; vector 1.00. */
+        /** Measured 2026-11-28 with embeddinggemma: hybrid recall@5 1.00 (paraphrase 1.00), MRR 0.78; vector 1.00 (mxbai 0.95). */
+        const val PAPER_HYBRID_FLOOR = 1.0
+        /** Measured 2026-11-28 with embeddinggemma: hybrid recall@5 0.95 (paraphrase 0.90), MRR 0.88; vector 1.00 (mxbai the same). */
         const val CONTRACT_HYBRID_FLOOR = 0.95
     }
 }

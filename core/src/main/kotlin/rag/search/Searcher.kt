@@ -598,8 +598,9 @@ class Searcher(
 
         /**
          * Subject-filter cosine per model, calibrated on four real books' subjects (SPEC §8.5): unrelated
-         * pairs reach 0.56 with mxbai and 0.79 with nomic, good matches start at 0.67 and 0.84.
+         * pairs reach 0.56 with mxbai, 0.79 with nomic and 0.69 with embeddinggemma; good matches start at
+         * 0.67, 0.84 and 0.75.
          */
-        val SUBJECT_MATCH = mapOf("mxbai-embed-large" to 0.65, "nomic-embed-text" to 0.83)
+        val SUBJECT_MATCH = mapOf("mxbai-embed-large" to 0.65, "nomic-embed-text" to 0.83, "embeddinggemma" to 0.72)
     }
 }

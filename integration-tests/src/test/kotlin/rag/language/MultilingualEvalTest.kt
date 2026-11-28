@@ -71,7 +71,7 @@ class MultilingualEvalTest {
     @Test
     fun `the sets are well formed`() {
         requireBooks()
-        assertEquals(listOf(20, 10, 10, 20), sets.map { questions(it).size })
+        assertEquals(listOf(20, 10, 10, 40), sets.map { questions(it).size })
         assertEquals(mapOf("keyword" to 10, "paraphrase" to 10), questions(sets[0]).groupingBy { it.kind }.eachCount())
         for (set in sets) {
             val book = set.book()
@@ -132,11 +132,18 @@ class MultilingualEvalTest {
         val t = System.nanoTime()
         listOf(compose, spanish).forEach { Indexer(store).embed(it, embedder, embedDim = dim, add = true) }
         val seconds = (System.nanoTime() - t) / 1e9
-        report(listOf("$model\tembedding\t${dim}d\t%.0f s".format(seconds)) + run(model, embedder, listOf(Mode.VECTOR, Mode.HYBRID)))
+        val rows = run(model, embedder, listOf(Mode.VECTOR, Mode.HYBRID))
+        report(listOf("$model\tembedding\t${dim}d\t%.0f s".format(seconds)) + rows)
+        if (model != EmbeddingModel.DEFAULT.name) return
+        val hybrid = rows.map { it.split('\t') }.filter { it[2] == "hybrid" }.associate { it[1] to it[3].toDouble() }
+        DEFAULT_HYBRID_FLOORS.forEach { (set, floor) -> assertTrue(hybrid.getValue(set) >= floor - 1e-9, "$set hybrid recall@5 ${hybrid[set]}") }
     }
 
     private companion object {
         /** Measured 2026-11-28 (lexical): Spanish keyword 1.00, paraphrase 0.00; see SPEC §19.4. */
         const val SPANISH_KEYWORD_FLOOR = 1.0
+
+        /** Measured 2026-11-28 with embeddinggemma at full dimension (SPEC §19.4): hybrid recall@5 per set. */
+        val DEFAULT_HYBRID_FLOORS = mapOf("hp6-es" to 0.70, "cross-es-en" to 0.70, "cross-en-es" to 0.80, "compose" to 0.825)
     }
 }

@@ -291,7 +291,7 @@ Indexing on the phone is optional. A database built with the desktop CLI works o
 and can carry vectors for both tiers and the model-made subjects:
 
 ```bash
-rag index --db books.db --file book.pdf
+rag index --db books.db --file book.pdf --embed-model mxbai-embed-large
 ```
 ```bash
 rag embed --db books.db --book 1 --embed-model nomic-embed-text --onnx-dir models/nomic-embed-text-v1.5 --add
@@ -300,7 +300,8 @@ rag embed --db books.db --book 1 --embed-model nomic-embed-text --onnx-dir model
 rag subjects --db books.db --book 1
 ```
 
-1. `rag index` stores the book and embeds it with mxbai through Ollama (the large tier).
+1. `rag index --embed-model mxbai-embed-large` stores the book and embeds it with mxbai through Ollama (the
+   large tier). Phones don't run `embeddinggemma`, the desktop default, yet (SPEC §19.4, Phase 12).
 2. `rag embed … --add` adds nomic int8 vectors through ONNX (the small tier). On Apple silicon this
    step needs an arm64 JDK.
 3. `rag subjects` adds the model-made subjects.
