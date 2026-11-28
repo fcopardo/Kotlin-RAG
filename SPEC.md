@@ -1386,6 +1386,11 @@ changes.
 - **Phase 10 gate, 2026-11-28:** every evaluation set scores as before, lexically and with Ollama (code hybrid 0.90,
   papers 0.95, contracts 0.95; *Compose* mxbai 0.80 and nomic 0.75; *Art of War* mxbai 0.75 and nomic 0.85); Android
   goldens identical; 25 device tests green.
+- **Phase 11 step 1, built 2026-11-28:** a PDF with no outline and no usable contents gets its chapters from numbered
+  heading lines (`HeadingChapters`, strategy `headings`): `Chapter`, `Capítulo`/`Capitulo`, `Chapitre`, `Kapitel` or
+  `Capitolo`, then a number in digits or Roman numerals and an optional title. Lists of such lines (a table of
+  contents) are skipped, a repeated heading keeps its first place, and the longest run of consecutive numbers wins
+  (at least 3). The Spanish book now has its 30 chapters; every book with an outline or contents is unchanged.
 - **Choosing models (Phase 11):** evaluation sets in Spanish, plus cross-language questions, and larger English sets.
   Candidates are compared on them, desktop and phone: a Spanish–English bilingual model and multilingual ones
   (e.g. `bge-m3`, `multilingual-e5`, `embeddinggemma`) against today's English models.

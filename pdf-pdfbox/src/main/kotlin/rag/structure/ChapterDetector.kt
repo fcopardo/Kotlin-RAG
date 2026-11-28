@@ -3,7 +3,7 @@ package rag.structure
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 
-/** Picks chapter starts: PDF outline, then TOC pages, then the whole book (SPEC §5.3). */
+/** Picks chapter starts: PDF outline, then TOC pages, then numbered heading lines, then the whole book (SPEC §5.3, §19.4). */
 class ChapterDetector(private val locator: TocLocator = TocLocator()) {
 
     /**
@@ -13,6 +13,7 @@ class ChapterDetector(private val locator: TocLocator = TocLocator()) {
     fun detect(document: PDDocument, rawPages: List<String>, tocPages: Set<Int>? = null): ChapterPlan =
         fromOutline(document, rawPages, tocPages)
             ?: tocPages?.takeIf { it.isNotEmpty() }?.let { fromToc(document, rawPages, it) }
+            ?: HeadingChapters.find(rawPages)?.let { ChapterPlan(ChapterStrategy.HEADINGS, it, tocPages.orEmpty()) }
             ?: ChapterPlan(ChapterStrategy.FALLBACK, listOf(ChapterStart("Book", 1)), tocPages.orEmpty())
 
     fun fromOutline(document: PDDocument, rawPages: List<String>, tocPages: Set<Int>? = null): ChapterPlan? {

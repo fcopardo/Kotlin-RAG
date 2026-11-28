@@ -44,6 +44,28 @@ class BookReaderTest {
         assertEquals(0, result.chapters.single().charStart)
     }
 
+    @Test
+    fun `numbered chapter headings become chapters when there is no outline or TOC`() {
+        val line = "Era cerca de medianoche y el ministro estaba sentado solo en su oficina leyendo."
+        val body = List(10) { line }
+        val headed = listOf(
+            listOf("Harry Potter y el Principe", "", "Capítulo 1: El Otro Ministro", "") + body,
+            body,
+            listOf("Capítulo 2: La Hilandera", "") + body,
+            listOf("Capítulo 3: Lo Hará y No lo Hará", "") + body,
+            body,
+        )
+        val result = TestPdfs.build(headed).use { PdfBookSource().read(it) }
+
+        assertEquals(ChapterStrategy.HEADINGS, result.plan.strategy)
+        assertEquals(
+            listOf("Front matter", "Capítulo 1: El Otro Ministro", "Capítulo 2: La Hilandera", "Capítulo 3: Lo Hará y No lo Hará"),
+            result.chapters.map { it.title },
+        )
+        assertEquals(listOf(1, 1, 3, 4), result.chapters.map { it.pageStart })
+        result.chapters.drop(1).forEach { c -> assertTrue(result.text(c).startsWith(c.title), c.title) }
+    }
+
     private fun assertChapters(result: StructuredBook) {
         val chapters = result.chapters
         assertEquals(listOf(0, 1, 2, 3), chapters.map { it.number })
