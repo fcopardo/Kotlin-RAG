@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
 import rag.BookReader
-import rag.embed.OllamaEmbedder
 import rag.extract.Normalizer
 import rag.index.Indexer
 import rag.search.EvalQuestion
@@ -123,7 +122,7 @@ class DocumentEvalTest {
     @Timeout(900)
     fun `hybrid and vector search, with Ollama`() {
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
-        val embedder = OllamaEmbedder()
+        val embedder = rag.evalEmbedder()
         for (k in kinds) {
             k.store.books().forEach { Indexer(k.store).embed(it.id, embedder) }
             val s = Evaluation.summarize(Evaluation.run(Searcher(k.store, embedder), k.questions, listOf(Mode.LEXICAL, Mode.VECTOR, Mode.HYBRID)), k = 5)

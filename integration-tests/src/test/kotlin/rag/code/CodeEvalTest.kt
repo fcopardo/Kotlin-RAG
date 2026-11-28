@@ -6,7 +6,6 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInstance
 import rag.BookReader
-import rag.embed.OllamaEmbedder
 import rag.extract.Normalizer
 import rag.index.Indexer
 import rag.index.UnitKind
@@ -97,7 +96,7 @@ class CodeEvalTest {
     @Tag("ollama")
     fun `hybrid and vector search, with Ollama`() {
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
-        val embedder = OllamaEmbedder()
+        val embedder = rag.evalEmbedder()
         Indexer(store).embed(store.books().single().id, embedder)
         val s = Evaluation.summarize(Evaluation.run(Searcher(store, embedder), questions, listOf(Mode.LEXICAL, Mode.VECTOR, Mode.HYBRID)), k = 5)
             .associateBy { it.mode }

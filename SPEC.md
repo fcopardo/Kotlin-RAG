@@ -1419,5 +1419,9 @@ changes.
   The English models don't cross languages (0.10). Every multilingual model does; on Spanish paraphrases the best
   reaches 0.4 (embeddinggemma) and keyword search adds nothing to them. The sets are small (10–20 questions, so one
   question is 0.05–0.10): the leaders are within a question or two of each other, so *Compose* was grown to 40 before the choice.
+- **embeddinggemma on the English sets (2026-11-28, `RAG_EVAL_MODEL`), hybrid recall@5 against mxbai:** papers
+  1.00 (0.95), contracts 0.95 (0.95), code 0.95 (0.90), *Art of War* 0.95 (0.75), *Compose* 0.83 (0.80). It is never
+  below mxbai, so it could serve as the English expert too. Its weights are under the Gemma Terms of Use (use
+  restrictions passed on to recipients, a notice file with every distribution), not Apache 2.0 like mxbai and nomic.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.

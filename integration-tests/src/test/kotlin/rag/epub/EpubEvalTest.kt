@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInstance
-import rag.embed.OllamaEmbedder
 import rag.index.Indexer
 import rag.search.Evaluation
 import rag.search.Mode
@@ -27,7 +26,7 @@ class EpubEvalTest {
 
     private lateinit var dir: File
     private lateinit var store: SqliteStore
-    private val embedder = OllamaEmbedder()
+    private val embedder = rag.evalEmbedder()
 
     @BeforeAll
     fun index() {
