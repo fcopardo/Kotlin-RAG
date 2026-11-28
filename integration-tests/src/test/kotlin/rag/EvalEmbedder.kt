@@ -12,3 +12,13 @@ fun evalEmbedder(): OllamaEmbedder =
     System.getenv("RAG_EVAL_MODEL")?.takeIf { it.isNotBlank() }
         ?.let { OllamaEmbedder(EmbeddingModel.forName(it).copy(name = it)) }
         ?: OllamaEmbedder()
+
+/**
+ * Dimensions the evaluation tests keep: the default ([rag.index.Indexer.DEFAULT_DIM]), or `RAG_EVAL_DIM`
+ * (a number, or `full` for the model's own size, for models not trained for truncation).
+ */
+fun evalDim(embedder: rag.embed.Embedder): Int = when (val d = System.getenv("RAG_EVAL_DIM")?.trim()) {
+    null, "" -> rag.index.Indexer.DEFAULT_DIM
+    "full" -> embedder.dim
+    else -> d.toInt()
+}

@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInstance
-import rag.embed.OllamaEmbedder
 import rag.embed.Vectors
 import rag.index.Indexer
 import rag.index.UnitKind
@@ -31,7 +30,7 @@ class RealBookSearchTest {
 
     private lateinit var dir: File
     private lateinit var store: SqliteStore
-    private val embedder = OllamaEmbedder()
+    private val embedder = rag.evalEmbedder()
 
     @BeforeAll
     fun indexBook() {
@@ -39,7 +38,7 @@ class RealBookSearchTest {
         assumeTrue(pdf?.isFile == true && System.getenv("RAG_OLLAMA") == "1", "needs RAG_BOOK_PDF and RAG_OLLAMA=1")
         dir = Files.createTempDirectory("rag-book").toFile()
         store = SqliteStore(File(dir, "book.db").path)
-        Indexer(store).index(pdf!!, embedder = embedder)
+        Indexer(store).index(pdf!!, embedder = embedder, embedDim = rag.evalDim(embedder))
     }
 
     @AfterAll

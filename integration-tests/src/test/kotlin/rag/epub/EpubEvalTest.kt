@@ -33,7 +33,7 @@ class EpubEvalTest {
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
         dir = Files.createTempDirectory("rag-epub").toFile()
         store = SqliteStore(File(dir, "aow.db").path)
-        Indexer(store).index(File("src/test/resources/epub/sun-tzu_the-art-of-war_lionel-giles.epub"), embedder = embedder)
+        Indexer(store).index(File("src/test/resources/epub/sun-tzu_the-art-of-war_lionel-giles.epub"), embedder = embedder, embedDim = rag.evalDim(embedder))
     }
 
     @AfterAll

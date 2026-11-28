@@ -123,11 +123,15 @@ class DocumentEvalTest {
     fun `hybrid and vector search, with Ollama`() {
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
         val embedder = rag.evalEmbedder()
-        for (k in kinds) {
-            k.store.books().forEach { Indexer(k.store).embed(it.id, embedder) }
+        // Every kind is scored before any floor is checked, so a run with another model reports them all.
+        val scores = kinds.map { k ->
+            k.store.books().forEach { Indexer(k.store).embed(it.id, embedder, embedDim = rag.evalDim(embedder)) }
             val s = Evaluation.summarize(Evaluation.run(Searcher(k.store, embedder), k.questions, listOf(Mode.LEXICAL, Mode.VECTOR, Mode.HYBRID)), k = 5)
                 .associateBy { it.mode }
             s.values.forEach { println("${k.name} eval ${it.mode}: recall@5 %.2f MRR %.2f %s".format(it.recall, it.mrr, it.recallByKind)) }
+            k to s
+        }
+        for ((k, s) in scores) {
             val hybrid = s.getValue(Mode.HYBRID)
             assertTrue(hybrid.recall >= k.hybridFloor, "${k.name} hybrid recall@5 ${hybrid.recall}")
             assertTrue(hybrid.recall >= s.getValue(Mode.LEXICAL).recall, "${k.name}: hybrid ${hybrid.recall} below lexical")

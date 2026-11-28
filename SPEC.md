@@ -1435,5 +1435,37 @@ changes.
   mxbai is searched with `--embed-model mxbai-embed-large` (a mismatch is reported, never searched). Phones keep
   mxbai and nomic until Phase 12 ports `embeddinggemma` (SentencePiece tokenizer, ONNX), so a library for a phone is
   still built with `--embed-model mxbai-embed-large`.
+- **Full evaluation, 2026-11-28:** every candidate on every set, at the default 512 dimensions and at the model's full
+  size (`RAG_EVAL_MODEL`, `RAG_EVAL_DIM`; raw rows in `.qwen-runs/eval/full.tsv`). Hybrid recall@5; Spanish and
+  cross-language on the two-book library, the English sets alone. One question is 0.05 (0.10 on the cross sets,
+  0.025 on *Compose*), so differences of a question or two are noise: bge-m3 scores es→en 0.90 at 512 and 0.70 at
+  full. Licenses from the model cards.
+
+  **512 dims:**
+
+  | # | Model | Spanish | es→en | en→es | Compose | Papers | Contracts | Code | Art of War | Multilingual avg | English avg | All avg | License |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | 1 | embeddinggemma | 0.70 | 0.70 | 0.70 | 0.78 | 1.00 | 0.95 | 0.95 | 0.95 | 0.70 | 0.93 | **0.84** | Gemma ToU |
+  | 2 | snowflake-arctic-embed2 | 0.60 | 0.60 | 0.80 | 0.73 | 1.00 | 1.00 | 0.90 | 0.85 | 0.67 | 0.90 | **0.81** | Apache 2.0 |
+  | 3 | bge-m3 | 0.55 | 0.90 | 0.70 | 0.70 | 0.90 | 0.95 | 0.90 | 0.85 | 0.72 | 0.86 | **0.81** | MIT |
+  | 4 | qwen3-embedding:0.6b | 0.60 | 0.70 | 0.70 | 0.70 | 0.95 | 1.00 | 0.90 | 0.85 | 0.67 | 0.88 | **0.80** | Apache 2.0 |
+  | 5 | nomic-embed-text-v2-moe | 0.60 | 0.70 | 0.70 | 0.73 | 0.90 | 0.95 | 0.90 | 0.80 | 0.67 | 0.86 | **0.78** | Apache 2.0 |
+  | 6 | granite-embedding:278m | 0.30 | 0.70 | 0.40 | 0.80 | 0.90 | 1.00 | 0.90 | 0.80 | 0.47 | 0.88 | **0.72** | Apache 2.0 |
+  | 7 | nomic-embed-text | 0.40 | 0.10 | 0.40 | 0.73 | 0.85 | 0.95 | 0.90 | 0.85 | 0.30 | 0.86 | **0.65** | Apache 2.0 |
+  | 8 | mxbai-embed-large | 0.40 | 0.10 | 0.20 | 0.80 | 0.95 | 0.95 | 0.90 | 0.75 | 0.23 | 0.87 | **0.63** | Apache 2.0 |
+
+  **full dims:**
+
+  | # | Model | Spanish | es→en | en→es | Compose | Papers | Contracts | Code | Art of War | Multilingual avg | English avg | All avg | License |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | 1 | embeddinggemma | 0.70 | 0.70 | 0.80 | 0.85 | 1.00 | 0.95 | 0.95 | 0.90 | 0.73 | 0.93 | **0.86** | Gemma ToU |
+  | 2 | snowflake-arctic-embed2 | 0.55 | 0.70 | 0.80 | 0.75 | 1.00 | 1.00 | 0.90 | 0.90 | 0.68 | 0.91 | **0.83** | Apache 2.0 |
+  | 3 | qwen3-embedding:0.6b | 0.65 | 0.80 | 0.70 | 0.78 | 0.95 | 0.95 | 0.90 | 0.85 | 0.72 | 0.89 | **0.82** | Apache 2.0 |
+  | 4 | bge-m3 | 0.55 | 0.70 | 0.70 | 0.75 | 1.00 | 0.95 | 0.95 | 0.80 | 0.65 | 0.89 | **0.80** | MIT |
+  | 5 | nomic-embed-text-v2-moe | 0.55 | 0.80 | 0.70 | 0.73 | 0.90 | 0.95 | 0.90 | 0.80 | 0.68 | 0.86 | **0.79** | Apache 2.0 |
+  | 6 | granite-embedding:278m | 0.35 | 0.60 | 0.40 | 0.80 | 0.90 | 1.00 | 0.90 | 0.80 | 0.45 | 0.88 | **0.72** | Apache 2.0 |
+  | 7 | mxbai-embed-large | 0.40 | 0.10 | 0.40 | 0.78 | 0.95 | 1.00 | 0.90 | 0.90 | 0.30 | 0.91 | **0.68** | Apache 2.0 |
+  | 8 | nomic-embed-text | 0.45 | 0.10 | 0.50 | 0.75 | 0.85 | 0.95 | 0.90 | 0.80 | 0.35 | 0.85 | **0.66** | Apache 2.0 |
+
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.

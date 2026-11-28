@@ -128,12 +128,12 @@ class MultilingualEvalTest {
         val model = System.getenv("RAG_EVAL_MODEL") ?: EmbeddingModel.DEFAULT.name
         // The known prefixes, with the Ollama tag kept ("qwen3-embedding:0.6b"): Ollama needs it to find the model.
         val embedder = OllamaEmbedder(EmbeddingModel.forName(model).copy(name = model))
-        val dim = embedder.dim
+        val dim = if (System.getenv("RAG_EVAL_DIM").isNullOrBlank()) embedder.dim else rag.evalDim(embedder)
         val t = System.nanoTime()
         listOf(compose, spanish).forEach { Indexer(store).embed(it, embedder, embedDim = dim, add = true) }
         val seconds = (System.nanoTime() - t) / 1e9
         val rows = run(model, embedder, listOf(Mode.VECTOR, Mode.HYBRID))
-        report(listOf("$model\tembedding\t${dim}d\t%.0f s".format(seconds)) + rows)
+        report(listOf("$model\tembedding\t${dim}d\t%.0f s".format(seconds)) + rows.map { it.replaceFirst("\t", "@${dim}d\t") })
         if (model != EmbeddingModel.DEFAULT.name) return
         val hybrid = rows.map { it.split('\t') }.filter { it[2] == "hybrid" }.associate { it[1] to it[3].toDouble() }
         DEFAULT_HYBRID_FLOORS.forEach { (set, floor) -> assertTrue(hybrid.getValue(set) >= floor - 1e-9, "$set hybrid recall@5 ${hybrid[set]}") }
