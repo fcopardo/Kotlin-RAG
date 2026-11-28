@@ -1394,5 +1394,27 @@ changes.
 - **Choosing models (Phase 11):** evaluation sets in Spanish, plus cross-language questions, and larger English sets.
   Candidates are compared on them, desktop and phone: a Spanish–English bilingual model and multilingual ones
   (e.g. `bge-m3`, `multilingual-e5`, `embeddinggemma`) against today's English models.
+- **Phase 11 steps 2–3, built 2026-11-28:** `hp6-es` (20 questions on the Spanish book: 10 keyword, 10 paraphrase
+  sharing no stem with their answer page), `cross-es-en` (10 Spanish questions on *Compose*) and `cross-en-es` (10
+  English questions on the Spanish book), in `integration-tests/src/test/resources/eval/`, with pages and chapters only
+  (no book text). `MultilingualEvalTest` runs them on a library of both books; `RAG_EVAL_MODEL` adds a model run.
+  Lexical recall@5: hp6-es 0.50 (keyword 1.0, paraphrase 0), cross-es-en 0.10, cross-en-es 0.20, compose 0.55.
+- **Phase 11 model matrix (2026-11-28, Ollama on the Mac, full dimension), recall@5 vector / hybrid:**
+
+  | Model | Dim | Embed both books | hp6-es | cross-es-en | cross-en-es | compose |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | mxbai-embed-large (English today) | 1024 | 219 s | 0.35 / 0.40 | 0.10 / 0.10 | 0.40 / 0.40 | 0.80 / 0.80 |
+  | nomic-embed-text (English today) | 768 | 71 s | 0.40 / 0.45 | 0.10 / 0.10 | 0.40 / 0.50 | 0.70 / 0.75 |
+  | bge-m3 | 1024 | 277 s | 0.55 / 0.55 | 0.70 / 0.70 | 0.70 / 0.70 | 0.70 / 0.70 |
+  | embeddinggemma (300M) | 768 | 192 s | 0.70 / 0.70 | 0.70 / 0.70 | 0.80 / 0.80 | 0.80 / 0.80 |
+  | snowflake-arctic-embed2 | 1024 | 236 s | 0.55 / 0.55 | 0.70 / 0.70 | 0.80 / 0.80 | 0.65 / 0.65 |
+  | nomic-embed-text-v2-moe | 768 | 87 s | 0.60 / 0.55 | 0.80 / 0.80 | 0.70 / 0.70 | 0.70 / 0.65 |
+  | qwen3-embedding:0.6b | 1024 | 304 s | 0.60 / 0.65 | 0.80 / 0.80 | 0.70 / 0.70 | 0.80 / 0.75 |
+  | granite-embedding:278m | 768 | 102 s | 0.30 / 0.35 | 0.60 / 0.60 | 0.40 / 0.40 | 0.70 / 0.70 |
+
+  The English models don't cross languages (0.10). Every multilingual model does; on Spanish paraphrases the best
+  reaches 0.4 (embeddinggemma) and keyword search adds nothing to them. The sets are small (10–20 questions, so one
+  question is 0.05–0.10): the leaders are within a question or two of each other, which is why *Compose* grows to 40
+  before the choice (step 4).
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.
