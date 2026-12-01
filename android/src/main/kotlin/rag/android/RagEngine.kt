@@ -23,6 +23,11 @@ import rag.language.DocumentLanguages
 import rag.search.Hit
 import rag.search.Mode
 import rag.search.Searcher
+import rag.catalog.DefaultCatalog
+import rag.catalog.LibraryModels
+import rag.catalog.ModelCatalog
+import rag.catalog.NeededModel
+import rag.catalog.Platform
 import rag.store.BookRow
 import rag.store.BundledSqlDriver
 import rag.store.SqliteStore
@@ -58,6 +63,8 @@ class RagEngine(
     private val bitsCacheBytes: Long = Searcher.BITS_CACHE_BYTES,
     /** The language queries are written in unless a search says (SPEC §19.4), e.g. the app's language; null: detect. */
     private val defaultLanguage: String? = null,
+    /** The models the library may name (SPEC §20.1), for [modelStatus]. */
+    private val catalog: ModelCatalog = DefaultCatalog.CATALOG,
 ) : Closeable {
 
     /**
@@ -270,6 +277,12 @@ class RagEngine(
         }
 
     suspend fun books(): List<BookRow> = locked { store.books() }
+
+    /**
+     * The models this library has vectors from, whether the provider has each one on the device, and how to get the
+     * missing ones (SPEC §20.1): what an app shows instead of searching by keywords without saying why.
+     */
+    suspend fun modelStatus(): List<NeededModel> = locked { LibraryModels.needed(store.books(), catalog, Platform.PHONE, provider::has) }
 
     /** What a book is about: its file's subjects, plus any from `rag subjects` on the desktop (SPEC §8.5). */
     suspend fun subjects(bookId: Long): List<BookSubject> = locked { store.subjects(bookId) }

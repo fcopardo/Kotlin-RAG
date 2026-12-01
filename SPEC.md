@@ -1597,3 +1597,14 @@ least device memory, the device's low-RAM flag and the documents' languages; it 
 builds its phone models from the catalog (unchanged: a test compares them with the previous values), and
 `DefaultModelPolicy.LARGE_TIER_MIN_BYTES` is the catalog's `LARGE_DEVICE_BYTES`. Android goldens identical.
 
+### 20.5 Step 2: libraries name their models (built 2026-12-01)
+`LibraryModels.needed` turns the per-book model records into one `NeededModel` per stored name (its catalog entry, the
+books that use it, whether all their vectors are complete, whether this device has it) and `LibraryModels.hint` says
+how to get a missing one, from the catalog only: on the desktop `Run: ollama pull <name>`, or `pass --onnx-dir with the
+files of <page>` for an ONNX variant; on a phone `Download <model> (<MB> MB)` for a build the app may download,
+`Get <model> from <page> and choose its folder (<license>)` for a user-supplied one, or that the model has no phone
+build (search by keywords, or embed the library with a phone model). `rag models --db` prints it, checking Ollama's
+`/api/tags` (`OllamaEmbedder.pulledModels`) and `--onnx-dir`. On Android, `ModelProvider.has(storedName)` says whether a
+model's files are on the device without loading it, and `RagEngine.modelStatus()` returns the list. A search whose model
+isn't pulled already says `Run: ollama pull <model>`, so that message is unchanged.
+

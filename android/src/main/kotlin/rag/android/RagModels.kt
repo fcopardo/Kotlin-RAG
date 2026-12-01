@@ -46,10 +46,15 @@ object RagModels {
      * docs/ANDROID.md §4) when their files are there, keeping as many loaded as the engine's policy allows.
      */
     fun provider(context: Context, modelsRoot: File): CachingModelProvider =
-        CachingModelProvider(memory(context)) { model, tier, policy ->
-            val dir = File(modelsRoot, model.directoryName)
-            if (dir.resolve(model.modelFile).isFile && dir.resolve(model.vocabFile).isFile) model.open(dir, policy.sessionOptions(tier)) else null
+        CachingModelProvider(memory(context), present = { hasFiles(modelsRoot, it) }) { model, tier, policy ->
+            if (hasFiles(modelsRoot, model)) model.open(File(modelsRoot, model.directoryName), policy.sessionOptions(tier)) else null
         }
+
+    /** Whether `modelsRoot/<model.directoryName>` holds [model]'s files. */
+    fun hasFiles(modelsRoot: File, model: OnnxModel): Boolean {
+        val dir = File(modelsRoot, model.directoryName)
+        return dir.resolve(model.modelFile).isFile && dir.resolve(model.vocabFile).isFile
+    }
 
     fun memory(context: Context): DeviceMemory {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

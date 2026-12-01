@@ -132,5 +132,25 @@ class OllamaEmbedder(
     companion object {
         const val DEFAULT_URL = "http://localhost:11434"
         private val json = Json { ignoreUnknownKeys = true }
+
+        /**
+         * The models pulled in the Ollama at [baseUrl] (`/api/tags` names, e.g. "embeddinggemma:latest"), or null when
+         * it can't be reached or answers with an error (SPEC §20.1, `rag models`).
+         */
+        fun pulledModels(
+            baseUrl: String = DEFAULT_URL,
+            http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+        ): Set<String>? = try {
+            val request = HttpRequest.newBuilder(URI.create("${baseUrl.trimEnd('/')}/api/tags")).timeout(Duration.ofSeconds(10)).GET().build()
+            val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+            if (response.statusCode() != 200) null else json.decodeFromString<TagsResponse>(response.body()).models.map { it.name }.toSet()
+        } catch (e: IOException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+
+        /** Whether the Ollama tag [pulled] serves [model]: the same name, or the name with a tag ("embeddinggemma:latest"). */
+        fun serves(pulled: String, model: String): Boolean = pulled == model || pulled.substringBefore(':') == model
     }
 }

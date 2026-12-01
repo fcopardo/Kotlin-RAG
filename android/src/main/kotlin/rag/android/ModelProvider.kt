@@ -2,6 +2,7 @@ package rag.android
 
 import rag.embed.Embedder
 import rag.embed.OnnxModel
+import rag.embed.OnnxModels
 import java.io.Closeable
 
 /**
@@ -27,6 +28,12 @@ interface ModelProvider : Closeable {
 
     /** The embedder for [model], loading it as the policy allows; null when it can't be had. Default: [embedder]. */
     fun embedderFor(model: OnnxModel): Embedder? = embedder()
+
+    /**
+     * Whether vectors stored as [storedName] can be searched here: the provider could open that model now (its files
+     * are on the device), without loading it (SPEC §20.1, [RagEngine.modelStatus]). Default: false.
+     */
+    fun has(storedName: String): Boolean = false
 }
 
 /** One embedder chosen by the caller, or none: what `RagEngine(context, dbFile, embedder)` uses. Never closes it. */
@@ -34,6 +41,8 @@ class FixedModelProvider(private val embedder: Embedder?) : ModelProvider {
     override fun bind(policy: ModelPolicy) {}
 
     override fun embedder(): Embedder? = embedder
+
+    override fun has(storedName: String): Boolean = embedder?.model == storedName
 
     /** The embedder belongs to the caller. */
     override fun close() {}
@@ -46,11 +55,16 @@ class FixedModelProvider(private val embedder: Embedder?) : ModelProvider {
  *
  * @param open opens a model for a tier under a policy (whose [ModelPolicy.sessionOptions] it applies); the result
  *   is closed when evicted if it is [AutoCloseable].
+ * @param present whether a known build's files are on the device, for [has]; never loads anything.
  */
 class CachingModelProvider(
     private val memory: DeviceMemory,
+    private val present: (OnnxModel) -> Boolean,
     private val open: (OnnxModel, DeviceTier, ModelPolicy) -> Embedder?,
 ) : ModelProvider {
+    /** Without a way to tell which files are present: [has] is always false. */
+    constructor(memory: DeviceMemory, open: (OnnxModel, DeviceTier, ModelPolicy) -> Embedder?) : this(memory, { false }, open)
+
     private var policy: ModelPolicy? = null
 
     /** Loaded embedders in access order: least recently used first. */
@@ -112,6 +126,10 @@ class CachingModelProvider(
         }
         return embedder
     }
+
+    /** True when [storedName] is a known build ([OnnxModels.forName], same stored name) whose files are [present]. */
+    override fun has(storedName: String): Boolean =
+        OnnxModels.forName(storedName)?.takeIf { it.storedName == storedName }?.let(present) ?: false
 
     /** Stored names of the loaded models, least recently used first. */
     fun loaded(): List<String> = loaded.keys.map { it.storedName }
