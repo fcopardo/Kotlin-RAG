@@ -25,7 +25,7 @@ internal class ModelsCommand : CliktCommand(name = "models") {
      *    `Ollama is not reachable at <ollamaUrl>: its models count as missing.`
      * 2. A stored name `s` is available when:
      *    - `s` contains `@`: [onnxDir] is given, `OnnxModels.forName(s)` is a build `m` with `m.storedName == s`, and both
-     *      `onnxDir.resolve(m.modelFile)` and `onnxDir.resolve(m.vocabFile)` are files;
+     *      every file of `m.files` is in `onnxDir`;
      *    - otherwise: `pulled` is not null and some name `p` in it has `OllamaEmbedder.serves(p, s)`.
      * 3. Open [db] with `SqliteStore(db).use { … }` and take
      *    `LibraryModels.needed(store.books(), DefaultCatalog.CATALOG, Platform.DESKTOP, ::available)`.
@@ -43,7 +43,7 @@ internal class ModelsCommand : CliktCommand(name = "models") {
             if ('@' in s) {
                 val dir = onnxDir ?: return false
                 val m = OnnxModels.forName(s)?.takeIf { it.storedName == s } ?: return false
-                return dir.resolve(m.modelFile).isFile && dir.resolve(m.vocabFile).isFile
+                return m.files.all { dir.resolve(it).isFile }
             }
             return pulled != null && pulled.any { OllamaEmbedder.serves(it, s) }
         }

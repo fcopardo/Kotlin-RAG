@@ -9,6 +9,8 @@ dependencies {
     testImplementation(project(":store-jdbc"))
     testImplementation(project(":store-bundled"))
     testImplementation(project(":embed-ollama"))
+    testImplementation(project(":tokenizer-sentencepiece"))
+    testImplementation(project(":model-files"))
     testImplementation(project(":embed-onnx"))
     testImplementation(testFixtures(project(":core")))
     testImplementation(testFixtures(project(":pdf-pdfbox")))

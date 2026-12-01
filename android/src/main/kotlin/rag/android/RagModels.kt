@@ -50,10 +50,10 @@ object RagModels {
             if (hasFiles(modelsRoot, model)) model.open(File(modelsRoot, model.directoryName), policy.sessionOptions(tier)) else null
         }
 
-    /** Whether `modelsRoot/<model.directoryName>` holds [model]'s files. */
+    /** Whether `modelsRoot/<model.directoryName>` holds every file of [model] ([OnnxModel.files]). */
     fun hasFiles(modelsRoot: File, model: OnnxModel): Boolean {
         val dir = File(modelsRoot, model.directoryName)
-        return dir.resolve(model.modelFile).isFile && dir.resolve(model.vocabFile).isFile
+        return model.files.all { dir.resolve(it).isFile }
     }
 
     fun memory(context: Context): DeviceMemory {

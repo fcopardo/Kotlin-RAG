@@ -1639,3 +1639,43 @@ project's code): the same ids for both, and the same normalized text for the map
 `RAG_TOKENIZERS_DIR`; only ids are in the repository. On the M2 Max a tokenizer loads in 0.3–0.7 s. Phone memory for
 loading Gemma's 20 MB tokenizer.json is measured in step 5.
 
+### 20.8 Step 5: the multilingual models on phones (built 2026-12-01)
+**Wiring.** `OnnxModel` carries its tokenizer kind and extra files (`OnnxModel.files`), and opens its tokenizer through
+`OnnxTokenizers`, a registry: WordPiece is built in, and the plugin's `SentencePiece.install()` adds Unigram and BPE, so
+`embed-onnx` depends on no tokenizer module (the CLI installs it at startup; an app does once). `Pooling.SENTENCE_EMBEDDING`
+reads embeddinggemma's own output (mean pooling and two dense layers inside the export). `OnnxModels.ALL` has the four
+catalog builds; the provider and `rag models` check every file of a build. `DefaultModelPolicy` still picks mxbai and
+nomic: the first-run choice (step 6) sets the model instead of a new default.
+
+**The embedding table.** On the phones embeddinggemma first used about 1.45 GB and the Pixel 8a needed 3.5 s per
+paragraph: its int8 export dequantizes the whole embedding table (262,144 × 768, 805 MB as floats) before the `Gather`
+that picks a text's rows, on every call. ONNX Runtime's optimization levels change nothing. With one scale and zero
+point for the table, dequantizing after the lookup gives identical numbers, so `GatherFirst` rewrites that pattern
+(per-tensor `DequantizeLinear` of an initializer used only as a `Gather`'s data) in the graph, through a minimal
+protobuf reader and writer (`Proto`; no protobuf library). It is applied to builds whose weights live in extra files
+(their graph is small): on first open the provider writes `<model>.gather-first.onnx` beside the user's files (or a
+`.plain` marker when there's nothing to rewrite) and never changes the downloaded files. Snowflake has no such pattern;
+its ~1.1 GB is the 570 MB file with weights inside, loaded (prepacking off doesn't help), so it stays large-tier.
+
+**Phones** (int8, 512-dim parity against Ollama's vectors for 20 *Art of War* paragraphs and 15 evaluation queries, one
+model per process; PSS after embedding, peak RSS):
+
+| Phone | Model | Tokenizer load | Open | Per paragraph | PSS | Peak | Cosine to Ollama |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pixel 8a (7.4 GiB) | embeddinggemma, before the rewrite | 5.9 s (+91 MB heap) | 27.2 s | 3,547 ms | 1,456 MB | 1,417 MB | 0.9912 |
+| Pixel 8a | embeddinggemma | 5.6 s | 13.6 s | 421 ms | 499 MB | 571 MB | 0.9912 |
+| Pixel 8a | snowflake-arctic-embed2@onnx-int8 | 2.2 s (+22 MB) | 4.3 s | 281 ms | 783 MB | 1,106 MB | 0.9784 |
+| Lenovo TB321FU (11 GiB) | embeddinggemma, before the rewrite | 2.7 s | 4.0 s | 321 ms | 1,462 MB | 1,556 MB | 0.9912 |
+| Lenovo TB321FU | embeddinggemma | 2.8 s | 4.4 s | 306 ms | 527 MB | 606 MB | 0.9912 |
+| Lenovo TB321FU | snowflake-arctic-embed2@onnx-int8 | 1.1 s | 2.0 s | 205 ms | 1,078 MB | 1,175 MB | 0.9784 |
+
+**Desktop, through this project's tokenizer and ONNX Runtime** (`SentencePieceParityTest`; the multilingual sets with
+`RAG_EVAL_ONNX`, full dimension, hybrid recall@5, Ollama's row in brackets): embeddinggemma parity 0.9918 (minimum 0.978),
+hp6-es 0.70 (0.70), es→en 0.70 (0.70), en→es 0.80 (0.80), *Compose* 0.80 (0.825, one question of 40); both books embedded
+in 630 s on the M2 Max CPU. snowflake-arctic-embed2@onnx-int8 parity 0.9791 (minimum 0.971), hp6-es 0.65 (0.55), es→en
+0.60 (0.70), en→es 0.70 (0.80), *Compose* 0.73 (0.75); its own vectors, as its variant name says.
+
+**So:** embeddinggemma, once the user has imported it, fits phones well below the large tier (about 0.5–0.6 GB);
+snowflake stays large-tier only. Loading Gemma's 20 MB tokenizer.json takes 2.8–5.6 s and 91 MB of heap: acceptable
+once per process; a compact cache is possible later.
+

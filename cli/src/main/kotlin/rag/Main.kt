@@ -474,6 +474,8 @@ internal fun citation(kind: String, start: String, end: String): String = when {
 }
 
 fun main(args: Array<String>) {
+    // SentencePiece builds (snowflake-arctic-embed2, embeddinggemma) with --onnx-dir (SPEC §20.1).
+    rag.sentencepiece.SentencePiece.install()
     val command = Rag().subcommands(IndexCommand(), StructureCommand(), EmbedCommand(), SearchCommand(), EvalCommand(), SummarizeCommand(), SubjectsCommand(), BooksCommand(), ModelsCommand(), DumpCommand(), McpCommand(), ServeCommand())
     val exitCode = try {
         command.parse(args)

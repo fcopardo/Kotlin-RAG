@@ -33,8 +33,9 @@ class ProviderHasTest {
         assertFalse(p.has("mxbai-embed-large"))
         // Not the stored name of a known build: the vectors aren't this build's.
         assertFalse(p.has("nomic-embed-text"))
-        assertFalse(p.has("embeddinggemma"))
-        assertEquals(listOf("nomic-embed-text@onnx-int8", "mxbai-embed-large"), asked)
+        assertFalse(p.has("embeddinggemma"))          // a known build (Phase 12 step 5) whose files aren't present
+        assertFalse(p.has("qwen3-embedding"))         // no phone build
+        assertEquals(listOf("nomic-embed-text@onnx-int8", "mxbai-embed-large", "embeddinggemma"), asked)
         assertEquals(0, opened)
         assertFalse(CachingModelProvider(phone) { _, _, _ -> null }.has("mxbai-embed-large"))
     }
