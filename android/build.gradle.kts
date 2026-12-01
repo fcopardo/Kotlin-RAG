@@ -43,6 +43,7 @@ dependencies {
     api(project(":code"))
     api(project(":store-bundled"))
     api(project(":embed-onnx"))
+    api(project(":model-files"))
     api(project(":pdf-pdfbox-android"))
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // api: RagModels.sessionOptions and OnnxModel.open take ONNX Runtime types.

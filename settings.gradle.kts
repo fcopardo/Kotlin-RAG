@@ -32,6 +32,7 @@ include(
     ":store-bundled",
     ":embed-ollama",
     ":embed-onnx",
+    ":model-files",
     ":cli",
     ":integration-tests",
     // Android (SPEC §15.2): PDFBox-Android port of :pdf-pdfbox, and the library apps use.

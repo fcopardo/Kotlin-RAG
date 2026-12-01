@@ -1608,3 +1608,16 @@ build (search by keywords, or embed the library with a phone model). `rag models
 model's files are on the device without loading it, and `RagEngine.modelStatus()` returns the list. A search whose model
 isn't pulled already says `Run: ollama pull <model>`, so that message is unchanged.
 
+### 20.6 Step 3: `model-files` (built 2026-12-01)
+A plain JVM module (`java.net.HttpURLConnection`, `java.io`), used by the desktop and by `:android` as is. Knows files
+and hashes, no model. `ModelDownloader.download(build, dir)` fetches each file of a catalog build from its pinned URL
+into `<file>.part`, resumes a part with a `Range` request (starting over when the server sends the whole file), refuses a
+body longer than the catalog's size, keeps a short or broken part for the next call, deletes a part whose SHA-256
+differs, and renames a checked part into place; a file already in place is hashed and kept. It reports progress per
+64 KiB chunk and can be cancelled between chunks. `ModelImport` takes a user-supplied build from a folder the user picked,
+in the repository's layout or saved flat by a browser (when the file name is unique in the build), lists what is
+missing or wrong (size, then SHA-256), and copies nothing unless everything is right. `ModelDirs.dirOf(root, build)` is
+`<root>/<repository name>` (the layout the provider already reads) and `present` checks sizes without hashing.
+Measured on the Pixel 8a over Wi-Fi: nomic (137.5 MB) downloaded in 33.6 s including a cancel at 5 MB and a resume.
+The library asks for no permission; an app that downloads declares `INTERNET`.
+
