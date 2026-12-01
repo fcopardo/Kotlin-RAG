@@ -1581,3 +1581,19 @@ multilingual-e5-small (118M parameters) was scored as a small-tier candidate thr
   multilingual option the user imports (memory checked in step 5).
 - Qwen3 is dropped from the phone candidates (third tokenizer type, largest and slowest, parity unresolved);
   `tokenizer-sentencepiece` covers BPE (Gemma) and Unigram (XLM-R).
+
+### 20.4 Step 1: the catalog (built 2026-12-01)
+`rag.catalog` in `core` (not `models`: the repository guard refuses any path with a `models/` segment): `CatalogModel` (an `EmbeddingModel`, full dimensions, multilingual or not, license, scores at
+512 and full dimensions, sources), `OllamaSource`, `FilesSource` (stored name, repository, pinned revision, files with
+size and SHA-256, model and tokenizer file, tokenizer kind, pooling, delivery, measured parity, least device memory),
+`ModelLicense` (whether the app may download), `EvalScores` (averages rounded to 6 decimals, so equal sets tie exactly).
+`DefaultCatalog` holds the eight measured models, their scores from `.qwen-runs/eval/full.tsv`, and four phone builds:
+mxbai and nomic (as before), `snowflake-arctic-embed2@onnx-int8` and the user-supplied `embeddinggemma`.
+`ModelCatalog` finds a model by stored or typed name (an exact stored name first, then the name cut at `@` and at an
+Ollama tag), lists builds, and ranks models for a set of languages (multilingual average when any language is not
+English, code or undetermined, else the English average; ties by overall average, then name). `Recommender` offers a
+device the downloadable build to use, the other downloadable ones, and better user-supplied ones, from each build's
+least device memory, the device's low-RAM flag and the documents' languages; it knows no model by name. `OnnxModels`
+builds its phone models from the catalog (unchanged: a test compares them with the previous values), and
+`DefaultModelPolicy.LARGE_TIER_MIN_BYTES` is the catalog's `LARGE_DEVICE_BYTES`. Android goldens identical.
+

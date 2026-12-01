@@ -1,6 +1,11 @@
 package rag.embed
 
 import ai.onnxruntime.OrtSession
+import rag.catalog.CatalogModel
+import rag.catalog.DefaultCatalog
+import rag.catalog.FilesSource
+import rag.catalog.PoolingKind
+import rag.catalog.TokenizerKind
 import java.io.File
 
 /**
@@ -30,19 +35,33 @@ data class OnnxModel(
 }
 
 object OnnxModels {
+    /**
+     * The [OnnxModel] for a catalog build (SPEC §20.1). Only WordPiece builds with CLS or mean pooling run here so far;
+     * SentencePiece builds come with the tokenizer plugin (Phase 12 steps 4–5).
+     */
+    fun of(build: FilesSource, model: CatalogModel): OnnxModel {
+        require(build in model.builds) { "${build.storedName} is not a build of ${model.name}" }
+        require(build.tokenizer == TokenizerKind.WORDPIECE) { "${build.storedName} needs a ${build.tokenizer} tokenizer" }
+        val pooling = when (build.pooling) {
+            PoolingKind.CLS -> Pooling.CLS
+            PoolingKind.MEAN -> Pooling.MEAN
+            PoolingKind.SENTENCE_EMBEDDING -> throw IllegalArgumentException("${build.storedName}: ${build.pooling} pooling isn't supported yet")
+        }
+        return OnnxModel(model.embedding, build.storedName, pooling, build.repository, build.modelFile, build.tokenizerFile)
+    }
+
+    private fun default(build: FilesSource) = of(build, DefaultCatalog.MODELS.single { build in it.builds })
+
     /** int8 matches Ollama at cosine 0.997: shares vectors with Ollama-built indexes. */
-    val MXBAI_EMBED_LARGE_INT8 = OnnxModel(
-        EmbeddingModel.MXBAI_EMBED_LARGE, "mxbai-embed-large", Pooling.CLS, "mixedbread-ai/mxbai-embed-large-v1",
-    )
+    val MXBAI_EMBED_LARGE_INT8 = default(DefaultCatalog.MXBAI_EMBED_LARGE_INT8)
 
     /**
      * int8 is at cosine 0.974 to Ollama (q4: 0.856), under the 0.99 bar: its vectors are their own
      * model, built on the desktop with this same file (`rag embed --onnx-dir`), not by Ollama.
      */
-    val NOMIC_EMBED_TEXT_INT8 = OnnxModel(
-        EmbeddingModel.NOMIC_EMBED_TEXT, "nomic-embed-text@onnx-int8", Pooling.MEAN, "nomic-ai/nomic-embed-text-v1.5",
-    )
+    val NOMIC_EMBED_TEXT_INT8 = default(DefaultCatalog.NOMIC_EMBED_TEXT_INT8)
 
+    /** The default catalog's builds that run here (WordPiece). */
     val ALL = listOf(MXBAI_EMBED_LARGE_INT8, NOMIC_EMBED_TEXT_INT8)
 
     /** The build for a model name: a stored name ("nomic-embed-text@onnx-int8") or a plain one ("nomic-embed-text"). */
