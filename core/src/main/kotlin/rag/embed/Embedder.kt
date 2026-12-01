@@ -55,6 +55,13 @@ data class EmbeddingModel(
             queryPrefix = "search_query: ",
         )
 
+        /** Small multilingual candidate (MIT, Phase 12 step 0): "query: " and "passage: " prefixes, mean pooling, 384 dims. */
+        val MULTILINGUAL_E5_SMALL = EmbeddingModel(
+            name = "multilingual-e5-small",
+            documentPrefix = "passage: ",
+            queryPrefix = "query: ",
+        )
+
         /**
          * Default for new indexes since Phase 11 (SPEC §19.4): one multilingual model for English, Spanish and
          * searches across languages. Hybrid recall@5 at or above mxbai-embed-large (the default before) on every
@@ -65,7 +72,7 @@ data class EmbeddingModel(
 
         private val known = listOf(
             NOMIC_EMBED_TEXT, MXBAI_EMBED_LARGE, BGE_M3, EMBEDDINGGEMMA, QWEN3_EMBEDDING, SNOWFLAKE_ARCTIC_EMBED2,
-            GRANITE_EMBEDDING, NOMIC_EMBED_TEXT_V2,
+            GRANITE_EMBEDDING, NOMIC_EMBED_TEXT_V2, MULTILINGUAL_E5_SMALL,
         ).associateBy { it.name }
 
         /** Known config for [name] (ignoring an Ollama tag or an "@variant"), or one without prefixes. */

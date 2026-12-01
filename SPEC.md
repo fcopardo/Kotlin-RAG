@@ -1505,7 +1505,7 @@ changes.
   `--embed-model mxbai-embed-large`. Rankings and licenses: the full-evaluation tables in §19.4.
 - **Rules:** models are downloaded by their users from their source, never shipped in the repository, releases or
   CI artifacts (§19.4). The project targets devices and private networks, not a hosted service.
-- **Next: Phase 12, models in the app** (design in §19.4, "Choosing models in the app"). Write its plan first, then:
+- **Next: Phase 12, models in the app** (design in §19.4, "Choosing models in the app"; plan and progress in §20), then:
   1. the model catalog in `core` (name, sizes, dimensions, prefixes, languages, measured scores, license, whether
      acceptance is required, source per platform), with `ModelPolicy` reading from it;
   2. libraries name the models they need (open → offer the download, or the `ollama pull` on the desktop);
@@ -1522,3 +1522,62 @@ changes.
   through the Mac queue (scripts and task lists in `.qwen-runs/`, local only; `.qwen-runs/HANDOFF.md` has the
   operational details: queue keys, scripts, test variables, devices).
 
+
+## 20. Models in the app (Phase 12, started 2026-12-01)
+
+### 20.1 Decisions
+- **The catalog is data in `core`** (`ModelCatalog`, `CatalogModel`): per model its name, prefixes, dimensions, sizes,
+  languages, measured scores (§19.4), license and sources per platform. The code that reads it knows no particular model,
+  and an app may pass its own catalog. Plain Kotlin, so it can move to multiplatform common code.
+- **Sources** are `Ollama(name)` or `Files(repository, revision, files)` with each file's size and SHA-256 at a pinned
+  revision, so downloaded and imported files are checked against the exact bytes parity was measured on. A source is
+  either downloaded by the app or supplied by the user (a page to get it from, then the app is pointed at the files).
+- **The app downloads only Apache or MIT models.** embeddinggemma is offered as "get it yourself": a link to the page of
+  the ONNX build the catalog pins (which links to Gemma's terms), then the user picks the folder and the app checks the
+  files. The project never fetches or passes on Gemma's files. On the desktop the user runs `ollama pull` as before.
+- **Model handling is library code and model-agnostic; anything specific to a family is a plugin module** a project adds
+  only if it needs it: `model-files` (downloads and imports, files and hashes only) and `tokenizer-sentencepiece`
+  (Unigram for the XLM-R family, BPE with byte fallback for Gemma), beside `embed-onnx` (the ONNX embedder, the
+  `Tokenizer` interface, WordPiece).
+- **Parity rule unchanged (§15.8):** an ONNX build keeps the Ollama name only at average cosine ≥ 0.99 at 512 dimensions;
+  otherwise it gets a variant name and phone libraries for it are built on the desktop with `--onnx-dir`.
+- **Libraries name their models** from the per-book model records that exist already (`LibraryModels`); a missing model
+  is reported with the `ollama pull` to run or the model to get, instead of a bare mismatch.
+- **Switching** keeps `active` and `target` model settings in the library (schema 10); searches use `active` until every
+  book has a complete `target` set.
+
+### 20.2 Steps
+0. Sources, sizes, tokenizers, parity (done, §20.3). 1. Catalog in `core`; `ModelPolicy` reads from it. 2. Libraries
+name their models (`LibraryModels`, `rag models`, hints). 3. `model-files`: download and import, checked by SHA-256.
+4. `tokenizer-sentencepiece`. 5. The multilingual models on phones (ONNX wiring, parity, device measurements).
+6. First-run choice in the sample app. 7. Switching in the background. 8. Docs and the release gate.
+
+### 20.3 Step 0: sources and parity (2026-12-01)
+ONNX int8 builds against Ollama (Python onnxruntime 1.19.2 on the M2 Max, batch 1; 50 *Art of War* paragraphs and every
+Spanish and English evaluation query; average cosine at 512 dims, minimum in brackets). Every file's SHA-256 matched its
+pinned revision. Per-text times are desktop CPU, for comparison only; phone figures come in step 5.
+
+| Model | ONNX source (revision) | int8 files | License | Tokenizer | Parity @512 | ms/text |
+| --- | --- | --- | --- | --- | --- | --- |
+| embeddinggemma | onnx-community/embeddinggemma-300m-ONNX (5090578) | 309 MB (+ 20 MB tokenizer.json) | Gemma ToU, not gated | SentencePiece BPE | **0.992** (0.978): passes | 87 |
+| snowflake-arctic-embed2 | Snowflake/snowflake-arctic-embed-l-v2.0 (ac6544c) | 570 MB (+ 17 MB) | Apache 2.0 | XLM-R SentencePiece Unigram | 0.980 (0.973): variant | 105 |
+| qwen3-embedding 0.6B | onnx-community/Qwen3-Embedding-0.6B-ONNX (c25a394) | 614 MB (+ 11 MB) | Apache 2.0 | byte-level BPE | 0.81 (0.64) | 210 |
+| multilingual-e5-small | Xenova/multilingual-e5-small (761b726) | 118 MB (+ 17 MB) | MIT | XLM-R Unigram | no Ollama build | 9 |
+
+Also found: Google's own repository (google/embeddinggemma-300m) is gated; bge-m3 has an int8 ONNX only from a third
+party (Xenova, 568 MB); granite-278m's own ONNX is fp32 only (1.1 GB). The Qwen3 export is a decoder with a key/value
+cache, so it needs empty cache inputs and last-token pooling; its low cosine is probably a missing end-of-text token.
+
+multilingual-e5-small (118M parameters) was scored as a small-tier candidate through a local ONNX stand-in for Ollama
+(`RAG_EVAL_URL`), at its full 384 dimensions, hybrid recall@5: hp6-es 0.20, cross-es-en 0.30, cross-en-es 0.10,
+*Compose* 0.53, papers 0.90, contracts 0.90, code 0.85, *Art of War* 0.60. On Spanish it is below keyword search alone
+(0.50), so it is not used.
+
+**Decided from step 0:**
+- Phone catalog entries: `embeddinggemma` (stored under its Ollama name; user-supplied) and
+  `snowflake-arctic-embed2@onnx-int8` (downloaded from Snowflake's repository).
+- Large tier: the Apache default is snowflake-arctic-embed2; embeddinggemma is the better-scoring option the user imports.
+- Small tier: no Apache multilingual model with usable Spanish fits, so it keeps nomic, with embeddinggemma as the
+  multilingual option the user imports (memory checked in step 5).
+- Qwen3 is dropped from the phone candidates (third tokenizer type, largest and slowest, parity unresolved);
+  `tokenizer-sentencepiece` covers BPE (Gemma) and Unigram (XLM-R).

@@ -127,7 +127,7 @@ class MultilingualEvalTest {
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
         val model = System.getenv("RAG_EVAL_MODEL") ?: EmbeddingModel.DEFAULT.name
         // The known prefixes, with the Ollama tag kept ("qwen3-embedding:0.6b"): Ollama needs it to find the model.
-        val embedder = OllamaEmbedder(EmbeddingModel.forName(model).copy(name = model))
+        val embedder = OllamaEmbedder(EmbeddingModel.forName(model).copy(name = model), baseUrl = rag.evalUrl())
         val dim = if (System.getenv("RAG_EVAL_DIM").isNullOrBlank()) embedder.dim else rag.evalDim(embedder)
         val t = System.nanoTime()
         listOf(compose, spanish).forEach { Indexer(store).embed(it, embedder, embedDim = dim, add = true) }
