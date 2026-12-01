@@ -1266,7 +1266,7 @@ figures. Not run: `DistractorEvalTest` (needs two more book PDFs) and `OnnxParit
 Review finding: a definition clause (`1.1 Affiliate. "Affiliate" means…`) kept the definition in its title,
 because the name's end was only recognized before a capital letter. A quote before the capital now counts too.
 
-## 19. Languages: model policy, language metadata and multilingual search (Phase 10, done 2026-11-28)
+## 19. Languages: model policy, language metadata and multilingual search (Phase 10 done 2026-11-28, Phase 11 done 2026-11-28)
 
 ### 19.1 Why
 Which embedding model to use, and how many to keep in memory, is decided today by `RagModels.tier(DeviceMemory)`
@@ -1332,7 +1332,7 @@ search rework (query rewriting, re-ranking) follows, tuned once on the chosen mo
 on purpose: it decides where each model is used, not which model, so Phase 11 can swap candidates without code
 changes.
 
-### 19.4 Languages: direction (decided 2026-11-27, to be measured)
+### 19.4 Languages: direction (decided 2026-11-27, measured in Phase 11)
 - **Language is document metadata**, detected once at index time and stored like the kind. A search takes all
   languages (the default) or a subset, and every hit shows its language. The user decides per search whether, say,
   a legal question should cross languages: legal meaning follows jurisdiction, and the language stands in for it
@@ -1495,3 +1495,30 @@ changes.
     existing `ModelProvider`.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.
+
+### 19.5 Where things stand and what's next (2026-12-01)
+- **Done:** Phase 10 (language support) and Phase 11 (evaluation sets, model choice), plus the model-file guard
+  (`checkRepositoryFiles`, `.gitignore`). Last commit c3998ae on `feature/code`; everything from b449766 on is
+  unpushed (the owner pushes).
+- **Models now:** desktop default `embeddinggemma` (all languages; floors and subject threshold measured for it);
+  phones still `mxbai-embed-large` / `nomic-embed-text` ONNX, so libraries for phones are built with
+  `--embed-model mxbai-embed-large`. Rankings and licenses: the full-evaluation tables in §19.4.
+- **Rules:** models are downloaded by their users from their source, never shipped in the repository, releases or
+  CI artifacts (§19.4). The project targets devices and private networks, not a hosted service.
+- **Next: Phase 12, models in the app** (design in §19.4, "Choosing models in the app"). Write its plan first, then:
+  1. the model catalog in `core` (name, sizes, dimensions, prefixes, languages, measured scores, license, whether
+     acceptance is required, source per platform), with `ModelPolicy` reading from it;
+  2. libraries name the models they need (open → offer the download, or the `ollama pull` on the desktop);
+  3. the first-run choice (recommendation by memory and document languages, license acceptance, an Apache
+     alternative one tap away, offline fallback);
+  4. the `embeddinggemma` port to phones (ONNX export or an existing conversion, SentencePiece tokenizer, parity
+     against Ollama, measurements on both devices), downloaded from its source, never bundled;
+  5. switching models in the background (`embed --add`), searching with the old vectors until the new set is ready.
+- **Open decision for the Phase 12 plan:** the phone app's out-of-the-box recommendation: `embeddinggemma` (best
+  scores, Gemma terms to accept) or an Apache model (`snowflake-arctic-embed2` best overall, `qwen3-embedding` best on
+  Spanish at full dimension), with the other one tap away.
+- **After Phase 12:** the search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates small parts to the local Qwen
+  through the Mac queue (scripts and task lists in `.qwen-runs/`, local only; `.qwen-runs/HANDOFF.md` has the
+  operational details: queue keys, scripts, test variables, devices).
+
