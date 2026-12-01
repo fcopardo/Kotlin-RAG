@@ -19,7 +19,7 @@ enum class Pooling { CLS, MEAN }
  */
 class OnnxEmbedder(
     modelFile: File,
-    private val tokenizer: WordPieceTokenizer,
+    private val tokenizer: Tokenizer,
     private val config: EmbeddingModel,
     override val model: String,
     private val pooling: Pooling = Pooling.CLS,

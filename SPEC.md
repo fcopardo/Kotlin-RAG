@@ -1621,3 +1621,21 @@ missing or wrong (size, then SHA-256), and copies nothing unless everything is r
 Measured on the Pixel 8a over Wi-Fi: nomic (137.5 MB) downloaded in 33.6 s including a cancel at 5 MB and a resume.
 The library asks for no permission; an app that downloads declares `INTERNET`.
 
+### 20.7 Step 4: `tokenizer-sentencepiece` (built 2026-12-01)
+A plugin module (pure Kotlin, JVM and Android) that runs a model's tokenizer.json as Hugging Face's `tokenizers` does,
+behind the new `Tokenizer` interface of `embed-onnx` (which `WordPieceTokenizer` implements and `OnnxEmbedder` takes).
+`TokenizerJson` reads exactly the two pipelines of the catalog's builds and refuses anything else by name:
+- Unigram (XLM-R: snowflake-arctic-embed2, bge-m3, granite): SentencePiece's precompiled normalization map (a
+  darts-clone trie read like the `spm_precompiled` crate, grapheme by grapheme), runs of spaces collapsed, Metaspace
+  (`▁` for spaces, prepended when missing, a word at each `▁`), Viterbi over the pieces' scores with unknown code points
+  fused.
+- BPE (Gemma): spaces become `▁`, the segment is one word, merges by rank with a priority queue, byte fallback
+  (`<0xNN>`).
+Both split the raw text on added tokens first (leftmost-longest; Gemma has 6,415, runs of newlines and tabs among them;
+XLM-R's `<mask>` takes the whitespace before it), and wrap the ids in the template's special tokens, truncated to the
+tokenizer's length (512 for XLM-R, 2048 by default). Checked against `tokenizers` 0.22.2 on 188 texts (accents, emoji,
+CJK, ligatures, full-width forms, whitespace runs, literal special tokens, 80 *Art of War* paragraphs, 42 chunks of this
+project's code): the same ids for both, and the same normalized text for the map. The tests read the real files from
+`RAG_TOKENIZERS_DIR`; only ids are in the repository. On the M2 Max a tokenizer loads in 0.3–0.7 s. Phone memory for
+loading Gemma's 20 MB tokenizer.json is measured in step 5.
+
