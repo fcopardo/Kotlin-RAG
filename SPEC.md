@@ -1467,5 +1467,31 @@ changes.
   | 7 | mxbai-embed-large | 0.40 | 0.10 | 0.40 | 0.78 | 0.95 | 1.00 | 0.90 | 0.90 | 0.30 | 0.91 | **0.68** | Apache 2.0 |
   | 8 | nomic-embed-text | 0.45 | 0.10 | 0.50 | 0.75 | 0.85 | 0.95 | 0.90 | 0.80 | 0.35 | 0.85 | **0.66** | Apache 2.0 |
 
+- **Models are downloaded by their users, never shipped (decided 2026-11-29).** The repository is public (GitHub),
+  so no model weights, converted or quantized files, or tokenizer files enter it, nor any release asset, Git LFS
+  object or CI artifact. Gemma's terms make whoever passes its files on a distributor, with notices and use
+  restrictions to pass along; the Apache 2.0 and MIT models ask less, but are kept out the same way. What may be in
+  the repository: a model's name, prefixes, dimensions, license, link to its terms and download location; code that
+  downloads it when the user chooses it (or runs `ollama pull`); and its Outputs (vectors, databases, evaluation
+  results). Guards: `.gitignore` (`models/`, `*.onnx`, `*.ort`, `*.gguf`, `*.safetensors`, `tokenizer.model`,
+  `tokenizer.json`, `.qwen-runs/`) and `checkRepositoryFiles`, which every module's `check` runs: it fails when git
+  tracks any of them. The project is for devices and private networks, not a hosted service (serving Gemma's
+  functionality to others would be distribution too).
+- **Choosing models in the app (Phase 12 design, 2026-11-29).** The aim is a choice the user can make without knowing
+  any of the above, and that carries over to a multiplatform app:
+  - **A model catalog in shared code** (`core`): per model its name, size on disk and in memory, dimensions,
+    prefixes, languages, the measured scores (the tables above), license, whether the license must be accepted
+    before downloading (Gemma's is gated), and its source per platform (an Ollama name on the desktop; ONNX and
+    tokenizer locations on phones). `ModelPolicy` reads its choices from the catalog instead of fixed models.
+  - **A first-run choice** that recommends one model from the device's memory and the languages of the user's
+    documents (detected per document), shows the license with a link to its terms, and downloads from the source
+    once accepted; an Apache alternative is one tap away; offline, it uses the models already on the device.
+  - **Libraries name what they need.** A database lists the models it has vectors for; opening one whose model is
+    missing offers to download it (or, on the desktop, says which `ollama pull` to run) instead of failing with a
+    model mismatch.
+  - **Switching model** re-embeds in the background (`embed --add`) and keeps searching with the old vectors until
+    the new set is complete.
+  - Only the runtime differs per platform (ONNX Runtime on Android, Ollama on the desktop, others later), behind the
+    existing `ModelProvider`.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.

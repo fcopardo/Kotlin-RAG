@@ -8,6 +8,16 @@ build/
 *.db-shm
 .claude/settings.local.json
 models/
+# Model weights and tokenizers never enter the repository: users download them from their source
+# (Gemma's terms forbid shipping its files without its notices; SPEC §19.4). Checked by checkRepositoryFiles.
+*.onnx
+*.ort
+*.gguf
+*.safetensors
+tokenizer.model
+tokenizer.json
+# Local runs: delegation queue, evaluation logs, test books (some copyrighted) and phone models.
+.qwen-runs/
 local.properties
 *.hprof
 .DS_Store

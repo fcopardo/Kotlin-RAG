@@ -48,7 +48,7 @@ configure(subprojects.filter { it.name !in androidModules }) {
         useJUnitPlatform()
         jvmArgs("--enable-native-access=ALL-UNNAMED")
         // Env vars aren't task inputs by default: without this, toggling RAG_OLLAMA reuses a stale result.
-        listOf("RAG_OLLAMA", "RAG_OLLAMA_URL", "RAG_BOOK_PDF", "RAG_KOTLIN_PDF", "RAG_CTCI_PDF", "RAG_SUMMARY_MODEL", "RAG_ONNX_MODEL_DIR", "RAG_ONNX_NOMIC_DIR", "RAG_SCALE", "RAG_SCALE_PARAGRAPHS", "RAG_SCALE_DIR").forEach { name ->
+        listOf("RAG_OLLAMA", "RAG_OLLAMA_URL", "RAG_BOOK_PDF", "RAG_KOTLIN_PDF", "RAG_CTCI_PDF", "RAG_SUMMARY_MODEL", "RAG_ONNX_MODEL_DIR", "RAG_ONNX_NOMIC_DIR", "RAG_SCALE", "RAG_SCALE_PARAGRAPHS", "RAG_SCALE_DIR", "RAG_BOOK_ES_PDF", "RAG_EVAL_MODEL", "RAG_EVAL_DIM").forEach { name ->
             inputs.property(name, providers.environmentVariable(name).orElse(""))
         }
     }
@@ -68,4 +68,26 @@ configure(subprojects.filter { it.name !in androidModules && it.name !in unpubli
             publications.create<MavenPublication>("maven") { from(java) }
         }
     }
+}
+
+/**
+ * Fails if git tracks model weights, tokenizer files, anything under a `models/` folder or the local
+ * `.qwen-runs/` folder (test books, phone models). Users download models from their source, so the
+ * repository never redistributes them (SPEC §19.4). Runs with every module's `check`.
+ */
+val checkRepositoryFiles by tasks.registering {
+    group = "verification"
+    description = "Fails if git tracks model files or local run data (SPEC §19.4)."
+    val tracked = providers.exec { commandLine("git", "ls-files"); isIgnoreExitValue = true }.standardOutput.asText
+    doLast {
+        val forbidden = Regex("""(^|/)models/|(^|/)\.qwen-runs/|\.(onnx|ort|gguf|safetensors)$|(^|/)tokenizer\.(model|json)$""", RegexOption.IGNORE_CASE)
+        val found = tracked.get().lines().filter { it.isNotBlank() && forbidden.containsMatchIn(it) }
+        if (found.isNotEmpty()) throw GradleException(
+            "These files must not be in the repository (SPEC §19.4); untrack them with `git rm --cached`:\n" + found.joinToString("\n"),
+        )
+    }
+}
+
+subprojects {
+    tasks.matching { it.name == "check" }.configureEach { dependsOn(rootProject.tasks.named("checkRepositoryFiles")) }
 }
