@@ -114,6 +114,20 @@ class ForcedModelPolicy(
 }
 
 /**
+ * [base]'s rules, with the model the user chose at first run (SPEC §20.1) for every tier, language and search when
+ * [chosen] is set: the expert, the shared model and the tier's model are all [chosen]. Memory limits and session
+ * options stay [base]'s. With [chosen] null it is [base].
+ */
+class ChosenModelPolicy(
+    val chosen: OnnxModel?,
+    private val base: ModelPolicy = DefaultModelPolicy(),
+) : ModelPolicy by base {
+    override fun model(tier: DeviceTier): OnnxModel = chosen ?: base.model(tier)
+    override fun expert(language: String, tier: DeviceTier): OnnxModel? = chosen ?: base.expert(language, tier)
+    override fun shared(tier: DeviceTier): OnnxModel? = chosen ?: base.shared(tier)
+}
+
+/**
  * The policy in force for the process: the default one unless [force]d. Forcing applies to everything that asks
  * afterwards ([RagModels], providers created after the call); an engine keeps the policy it was given.
  */

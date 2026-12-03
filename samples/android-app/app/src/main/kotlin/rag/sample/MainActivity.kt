@@ -19,6 +19,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import rag.catalog.ModelOption
+import rag.catalog.FilesSource
+import rag.catalog.DefaultCatalog
+import rag.android.ModelChoice
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +43,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private lateinit var status: TextView
+    private lateinit var modelBox: LinearLayout
     private lateinit var results: TextView
     private lateinit var resultList: LinearLayout
     private lateinit var query: EditText
@@ -48,17 +53,27 @@ class MainActivity : ComponentActivity() {
 
     private val pickBook = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importAndIndex) }
 
+    /** The build being imported while the folder picker is open. */
+    private var importing: FilesSource? = null
+    private val pickModelFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val build = importing ?: return@registerForActivityResult
+        if (uri != null) lifecycleScope.launch { reportImport(build, ModelSetup.importTree(this@MainActivity, build, uri)) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildViews()
         observeIndexing()
+        observeModelDownload()
         status.text = describeSetup()
+        showModelBox()
 
         handleExtras(intent)
         addOnNewIntentListener(::handleExtras)
     }
 
     private fun handleExtras(i: Intent) {
+        i.getStringExtra("model")?.let(::scriptModel)
         if (i.getBooleanExtra("indexFolder", false)) indexFolder()
         i.getStringExtra("query")?.let { q ->
             query.setText(q)
@@ -71,8 +86,100 @@ class MainActivity : ComponentActivity() {
 
     private fun describeSetup(): String {
         val tier = RagLibrary.tier(this)
-        val model = if (RagLibrary.hasModel(this)) "model ready" else "no model in ${RagLibrary.modelDir(this)}: keyword search only"
+        val m = RagLibrary.model(this)
+        val model = when {
+            m == null -> "keyword search only"
+            RagLibrary.hasModel(this) -> "${m.storedName} ready"
+            else -> "${m.storedName} not on this phone: keyword search only"
+        }
         return "Tier ${tier.name.lowercase()}, $model"
+    }
+
+    /**
+     * The model section (SPEC §20.1): before any choice, the first-run offer (the recommended option first, each with
+     * its size, languages and license); afterwards the model in use and a way to choose again.
+     */
+    private fun showModelBox() {
+        modelBox.removeAllViews()
+        status.text = describeSetup()
+        if (ModelChoice.get(this) != null) {
+            modelBox.addView(Button(this).apply {
+                text = "Choose another search model"
+                setOnClickListener { ModelChoice.clear(this@MainActivity); RagLibrary.reset(); showModelBox() }
+            })
+            return
+        }
+        lifecycleScope.launch {
+            val offer = ModelSetup.offer(this@MainActivity)
+            Log.i(TAG, "Model offer: recommended ${ModelSetup.key(offer.recommended)}; then ${offer.others.joinToString { ModelSetup.key(it) }}")
+            modelBox.addView(TextView(this@MainActivity).apply { text = "Choose a search model (you can change it later)" })
+            (listOf(offer.recommended) + offer.others).forEachIndexed { i, option ->
+                modelBox.addView(Button(this@MainActivity).apply {
+                    text = (if (i == 0) "Recommended: " else "") + ModelSetup.label(option)
+                    setOnClickListener { act(option) }
+                })
+                val build = when (option) { is ModelOption.Download -> option.build; is ModelOption.Import -> option.build; else -> null }
+                if (build != null) modelBox.addView(TextView(this@MainActivity).apply {
+                    text = (if (option is ModelOption.Import) "Get its files from ${build.pageUrl}, then pick their folder. " else "") + ModelSetup.license(build)
+                    autoLinkMask = android.text.util.Linkify.WEB_URLS
+                    textSize = 12f
+                })
+            }
+        }
+    }
+
+    private fun act(option: ModelOption) {
+        when (option) {
+            is ModelOption.Download -> { ModelDownloadWorker.enqueue(this, option.build.storedName); status.text = "Downloading ${option.build.storedName}…" }
+            is ModelOption.Import -> {
+                importing = option.build
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(option.build.pageUrl)))
+                pickModelFolder.launch(null)
+            }
+            is ModelOption.UseInstalled -> { ModelSetup.use(this, option.build.storedName); showModelBox() }
+            ModelOption.KeywordsOnly -> { ModelSetup.keywordsOnly(this); showModelBox() }
+        }
+    }
+
+    private fun reportImport(build: FilesSource, problems: List<String>) {
+        if (problems.isEmpty()) Log.i(TAG, "Imported ${build.storedName}; it is the search model now")
+        else Log.i(TAG, "Import of ${build.storedName} failed: ${problems.joinToString("; ")}")
+        status.text = if (problems.isEmpty()) describeSetup() else "Those files don't match ${build.storedName}: ${problems.joinToString("; ")}"
+        showModelBox()
+    }
+
+    /**
+     * Scripts drive the choice with `--es model …`: `offer` (log it), `download:<stored name>`, `use:<stored name>`,
+     * `import:<stored name>:<folder on the device>`, `keywords`, `reset` (no choice).
+     */
+    private fun scriptModel(command: String) {
+        val parts = command.split(':', limit = 3)
+        val build = parts.getOrNull(1)?.let { DefaultCatalog.CATALOG.build(it) }
+        when (parts[0]) {
+            "reset" -> { ModelChoice.clear(this); RagLibrary.reset(); showModelBox() }
+            "keywords" -> act(ModelOption.KeywordsOnly)
+            "download" -> build?.let { act(ModelOption.Download(it)) }
+            "use" -> build?.let { act(ModelOption.UseInstalled(it)) }
+            "import" -> if (build != null) lifecycleScope.launch { reportImport(build, ModelSetup.importDir(this@MainActivity, build, File(parts[2]))) }
+            "offer" -> showModelBox()
+        }
+    }
+
+    private fun observeModelDownload() {
+        lifecycleScope.launch {
+            WorkManager.getInstance(this@MainActivity).getWorkInfosForUniqueWorkFlow(ModelDownloadWorker.WORK).collectLatest { works ->
+                val w = works.firstOrNull() ?: return@collectLatest
+                when (w.state) {
+                    WorkInfo.State.RUNNING -> {
+                        val done = w.progress.getLong(ModelDownloadWorker.KEY_DONE, 0); val total = w.progress.getLong(ModelDownloadWorker.KEY_TOTAL, 0)
+                        if (total > 0) status.text = "Downloading the search model: ${done * 100 / total}%"
+                    }
+                    WorkInfo.State.SUCCEEDED -> showModelBox()
+                    WorkInfo.State.FAILED -> status.text = "The download failed: ${w.outputData.getString(ModelDownloadWorker.KEY_ERROR)}"
+                    else -> Unit
+                }
+            }
+        }
     }
 
     /**
@@ -260,6 +367,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buildViews() {
         status = TextView(this)
+        modelBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         results = TextView(this)
         resultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         query = EditText(this).apply { hint = "Ask something about your books" }
@@ -276,7 +384,7 @@ class MainActivity : ComponentActivity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 48)
-            listOf(status, pick, folder, query, subject, kindFilter, languageFilter, go, results, resultList).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            listOf(status, modelBox, pick, folder, query, subject, kindFilter, languageFilter, go, results, resultList).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         }
         setContentView(ScrollView(this).apply { addView(column) }.also(BookViewerActivity::padForSystemBars))
     }

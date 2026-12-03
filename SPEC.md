@@ -1679,3 +1679,24 @@ in 630 s on the M2 Max CPU. snowflake-arctic-embed2@onnx-int8 parity 0.9791 (min
 snowflake stays large-tier only. Loading Gemma's 20 MB tokenizer.json takes 2.8–5.6 s and 91 MB of heap: acceptable
 once per process; a compact cache is possible later.
 
+### 20.9 Step 6: the first-run choice (built 2026-12-03)
+`FirstRun.offer` (core) turns the `Recommender`'s result into the screen's options: the downloadable builds
+(`Download`, online only), the user-supplied ones (`Import`, online or not), builds already on the device
+(`UseInstalled`), and keyword search only, last. An installed build that covers the documents' languages moves ahead of
+a download that isn't installed. On Android, `ModelChoice` keeps the choice (a stored name, keyword search only, or none
+yet) in the app's preferences, and `ChosenModelPolicy` makes the chosen build the model for every tier, language and
+search, keeping the base policy's memory limits. The sample app shows the offer at the top until a choice is made
+(recommended first; each option with its size, languages and license, and for an import its page), downloads in a
+`ModelDownloadWorker` (WorkManager, needs a network, resumes and checks SHA-256), imports through the system folder
+picker (the files are copied in, then checked by `ModelImport`), and can choose again. It declares `INTERNET` and
+`ACCESS_NETWORK_STATE`, and depends on `tokenizer-sentencepiece` (installed in `RagLibrary`). Scripts drive it with
+`--es model offer|download:<name>|import:<name>:<folder>|use:<name>|keywords|reset`.
+
+Scripted on the Pixel 8a (release build): the offer for a fresh install (`download snowflake-arctic-embed2@onnx-int8`,
+then `import embeddinggemma`, `download nomic`, `download mxbai`, keywords); embeddinggemma imported from its three files
+saved flat; *The Art of War* indexed with it, and the Spanish question "¿qué dice sobre engañar al enemigo?" finds
+*Laying Plans* in the English book; after choosing again, the installed embeddinggemma is offered first; snowflake
+(587 MB) downloaded from Snowflake's repository in 38 s, checked and chosen. Open: indexing in the app with
+embeddinggemma ran far slower than the device test (469 ms per paragraph on the same phone, same day); most likely the
+`IndexWorker` passing the 10-minute limit of background work. Long embedding moves to a foreground worker in step 7.
+
