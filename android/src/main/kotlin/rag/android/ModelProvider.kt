@@ -34,6 +34,9 @@ interface ModelProvider : Closeable {
      * are on the device), without loading it (SPEC §20.1, [RagEngine.modelStatus]). Default: false.
      */
     fun has(storedName: String): Boolean = false
+
+    /** The model [embedder] would load, without loading it; null when unknown (a fixed embedder) or none. */
+    fun defaultModel(): OnnxModel? = null
 }
 
 /** One embedder chosen by the caller, or none: what `RagEngine(context, dbFile, embedder)` uses. Never closes it. */
@@ -125,6 +128,11 @@ class CachingModelProvider(
             loaded[model] = embedder
         }
         return embedder
+    }
+
+    override fun defaultModel(): OnnxModel? {
+        requireBound()
+        return policy!!.model(policy!!.tier(memory))
     }
 
     /** True when [storedName] is a known build ([OnnxModels.forName], same stored name) whose files are [present]. */

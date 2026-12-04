@@ -1700,3 +1700,33 @@ saved flat; *The Art of War* indexed with it, and the Spanish question "¿qué d
 embeddinggemma ran far slower than the device test (469 ms per paragraph on the same phone, same day); most likely the
 `IndexWorker` passing the 10-minute limit of background work. Long embedding moves to a foreground worker in step 7.
 
+
+### 20.10 Step 7: switching models in the background, long jobs (built 2026-12-04)
+Tasks are plain suspend functions with no Android types: they run from any coroutine or a test, and a runner only
+launches them and keeps their result. WorkManager is that runner only where a task must outlive the screen.
+
+- `Indexer.embed(limit)` embeds at most `limit` groups and returns `partial` without finishing the book; called again,
+  it goes on where it stopped (EmbedLimitTest).
+- `ModelSwitch.searchModel` (core) picks the model searches use while a library is re-embedded: the chosen model once
+  every book with vectors has it complete; until then the available model with the most complete books, if it covers
+  more than the chosen one. So searches keep the old vectors during a switch and never mix two models.
+- `LibraryTasks.embedAll` (core) embeds every book that needs it, in id order; a failure is recorded for its book and
+  the rest go on; cancellation stops it.
+- `RagEngine` embeds in chunks of `EMBED_CHUNK` (32) paragraphs, holding the lock for one chunk at a time, so a search
+  waits for one chunk at most; `index()` holds it only to read and store the book. `embedLibrary` re-embeds the library
+  with the chosen model; `searchModelFor` says which model searches use now.
+- The sample: `LibraryJobs` (index the books folder, re-embed the library, download a model) are plain functions over
+  `RagEngine` and files; `Jobs` names them; `JobWorker` runs one by name in the foreground (`dataSync`, a notification
+  with progress) in one queue, and keeps its one-line result. If Android refuses a foreground service (an app in the
+  background, Android 12+), the job runs as ordinary work; stopped after 10 minutes, it runs again later and resumes.
+  Choosing, importing or downloading a model queues `embed-library`. `IndexWorker` and `ModelDownloadWorker` are gone.
+
+Pixel 8a, embeddinggemma:
+- ModelSwitchDeviceTest: a library embedded with snowflake-arctic-embed2 (two documents, 80 paragraphs and more)
+  re-embedded with embeddinggemma in 53 s while searching: 3 searches with snowflake, then embeddinggemma, never back;
+  chunks took up to 16 s, a search waited at most 11.5 s (median 7 s).
+- Through JobWorker, with the app in the background: book 1 of 5 (*hp6-es.pdf*, 5,710 paragraphs) embedded for 20 minutes in
+  one process, past the 10-minute limit that stopped `IndexWorker`; 476 ms per paragraph over paragraphs 64–1,056,
+  and 517 ms per paragraph over the same paragraphs with `RagEngine.index` called directly (EngineIndexSpeedDeviceTest, `ragStopAfter`): the runner costs nothing. The old 568 ms on *The Art of War* was the engine too; the app was slow only because `IndexWorker` was stopped at 10 minutes.
+- Open: a search can wait a whole chunk (7–16 s with embeddinggemma). Smaller chunks, or letting a waiting search go
+  first, would shorten it.
