@@ -3,12 +3,8 @@ package rag.sample
 import rag.RagException
 import rag.android.RagEngine
 import rag.catalog.FilesSource
-import rag.download.DownloadResult
-import rag.download.JdkHttpSource
 import rag.download.ModelDirs
 import rag.download.ModelDownloader
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Where a job stands, for a progress bar or a log line. */
@@ -56,16 +52,12 @@ object LibraryJobs {
             result.failed.entries.joinToString("") { (id, why) -> "; book $id: $why" }
     }
 
-    /** Downloads [build] into its folder under [modelsRoot], checked against the catalog. True when complete. */
-    suspend fun download(build: FilesSource, modelsRoot: File, isStopped: () -> Boolean, step: (JobStep) -> Unit): Boolean {
+    /**
+     * Downloads [build] into its folder under [modelsRoot] (an absolute path), checked against the catalog. Throws
+     * [rag.download.DownloadException] when it fails; cancelling the coroutine stops it, and the next run resumes it.
+     */
+    suspend fun download(build: FilesSource, modelsRoot: String, step: (JobStep) -> Unit) {
         val label = "Downloading ${build.storedName}"
-        val result = withContext(Dispatchers.IO) {
-            ModelDownloader(JdkHttpSource()).download(
-                build, ModelDirs.dirOf(modelsRoot, build),
-                progress = { p -> step(JobStep(label, p.doneBytes, p.totalBytes)) },
-                cancelled = isStopped,
-            )
-        }
-        return result == DownloadResult.DONE
+        ModelDownloader().download(build, ModelDirs.dirOf(modelsRoot, build)).collect { p -> step(JobStep(label, p.doneBytes, p.totalBytes)) }
     }
 }

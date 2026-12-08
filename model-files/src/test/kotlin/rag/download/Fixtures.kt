@@ -5,9 +5,7 @@ import rag.catalog.FilesSource
 import rag.catalog.ModelFile
 import rag.catalog.PoolingKind
 import rag.catalog.TokenizerKind
-import java.io.ByteArrayInputStream
 import java.io.IOException
-import java.io.InputStream
 import java.security.MessageDigest
 import kotlin.random.Random
 
@@ -22,9 +20,10 @@ internal fun buildOf(vararg files: Pair<String, ByteArray>) = FilesSource(
     pooling = PoolingKind.MEAN, delivery = Delivery.DOWNLOAD, parity = null, minDeviceMemoryBytes = 0,
 )
 
-/** Serves [files] by URL; each switch below breaks it one way. */
+/** Serves [files] by URL; each switch below breaks it one way. Counts open responses (each must be released). */
 internal class FakeHttp(private val files: Map<String, ByteArray>) : HttpSource {
     val requests = mutableListOf<Pair<String, Long>>()
+    var open = 0
     var ignoreRange = false
     var status: Int? = null
     var failToConnect = false
@@ -35,29 +34,36 @@ internal class FakeHttp(private val files: Map<String, ByteArray>) : HttpSource 
     var extraBytes = 0
     var corrupt = false
 
-    override fun get(url: String, from: Long): HttpSource.Response {
+    override suspend fun <T> get(url: String, from: Long, block: suspend (HttpSource.Response) -> T): T {
         requests += url to from
         if (failToConnect) throw IOException("connection refused")
-        status?.let { return HttpSource.Response(it, ByteArrayInputStream(ByteArray(0))) }
-        var whole = files[url] ?: return HttpSource.Response(404, ByteArrayInputStream(ByteArray(0)))
-        if (corrupt) whole = whole.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }
-        val partial = from > 0 && !ignoreRange
-        var body = if (partial) whole.copyOfRange(from.toInt(), whole.size) else whole
-        truncateTo?.let { body = body.copyOf(it) }
-        body += ByteArray(extraBytes) { 7 }
-        val drop = dropAfter.also { dropAfter = null }
-        return HttpSource.Response(if (partial) 206 else 200, if (drop == null) ByteArrayInputStream(body) else Dropping(body, drop))
-    }
-
-    /** Returns at most the bytes before [limit], then throws on the next read. */
-    private class Dropping(private val data: ByteArray, private val limit: Int) : InputStream() {
-        private var pos = 0
-        override fun read(): Int = if (pos >= limit) throw IOException("connection reset") else data[pos++].toInt() and 0xff
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (pos >= limit) throw IOException("connection reset")
-            val n = minOf(len, limit - pos, data.size - pos)
-            if (n <= 0) return -1
-            System.arraycopy(data, pos, b, off, n); pos += n; return n
+        val code: Int
+        var body: ByteArray
+        val whole = files[url]
+        if (status != null || whole == null) {
+            code = status ?: 404; body = ByteArray(0)
+        } else {
+            val data = if (corrupt) whole.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() } else whole
+            val partial = from > 0 && !ignoreRange
+            code = if (partial) 206 else 200
+            body = if (partial) data.copyOfRange(from.toInt(), data.size) else data
+            truncateTo?.let { body = body.copyOf(it) }
+            body += ByteArray(extraBytes) { 7 }
         }
+        val limit = dropAfter.also { dropAfter = null }
+        val response = object : HttpSource.Response {
+            private var pos = 0
+            override val status = code
+            override suspend fun read(buffer: ByteArray): Int {
+                if (limit != null && pos >= limit) throw IOException("connection reset")
+                val end = minOf(body.size, limit ?: body.size)
+                if (pos >= end) return -1
+                val n = minOf(buffer.size, end - pos)
+                body.copyInto(buffer, 0, pos, pos + n); pos += n
+                return n
+            }
+        }
+        open++
+        try { return block(response) } finally { open-- }
     }
 }

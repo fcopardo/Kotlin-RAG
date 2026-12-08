@@ -1,5 +1,11 @@
 package rag.download
 
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -10,7 +16,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** [ModelDownloader] (Phase 12 step 3a). The first file is 200,000 bytes: chunks of 65,536 ×3 then 3,392. */
+/** [ModelDownloader] (Phase 12 step 3c). The first file is 200,000 bytes: reads of 65,536 ×3 then 3,392. */
 @Timeout(20)
 class ModelDownloaderTest {
     @TempDir
@@ -27,6 +33,8 @@ class ModelDownloaderTest {
 
     private fun target(p: String) = File(dir, p)
     private fun part(p: String) = File(dir, "$p.part")
+    private fun download(): List<DownloadProgress> = runBlocking { downloader.download(build, dir.path).toList() }
+    private fun fails(): DownloadException = assertFailsWith<DownloadException> { download() }
 
     private fun assertComplete() {
         assertContentEquals(model, target("onnx/model.onnx").readBytes())
@@ -34,10 +42,19 @@ class ModelDownloaderTest {
         assertFalse(part("onnx/model.onnx").exists()); assertFalse(part("vocab.txt").exists())
     }
 
+    @AfterEach
+    fun everyResponseIsReleased() = assertEquals(0, http.open, "responses left open")
+
     @Test
-    fun `a fresh download, chunk by chunk`() {
-        val events = mutableListOf<DownloadProgress>()
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir, events::add))
+    fun `nothing happens until the flow is collected`() {
+        downloader.download(build, dir.path)
+        assertEquals(emptyList(), http.requests)
+        assertFalse(target("onnx").exists())
+    }
+
+    @Test
+    fun `a fresh download, read by read`() {
+        val events = download()
         assertComplete()
         assertEquals(listOf(modelUrl to 0L, vocabUrl to 0L), http.requests)
         assertEquals(
@@ -55,10 +72,9 @@ class ModelDownloaderTest {
 
     @Test
     fun `files already in place are checked and kept`() {
-        downloader.download(build, dir)
+        download()
         http.requests.clear(); hashes = 0
-        val events = mutableListOf<DownloadProgress>()
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir, events::add))
+        val events = download()
         assertEquals(emptyList(), http.requests)
         assertEquals(2, hashes)
         assertEquals(
@@ -72,19 +88,20 @@ class ModelDownloaderTest {
         target("onnx").mkdirs()
         target("onnx/model.onnx").writeBytes(bytes(200_000, 99))
         target("vocab.txt").writeBytes(ByteArray(3))
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir))
+        download()
         assertComplete()
         assertEquals(listOf(modelUrl to 0L, vocabUrl to 0L), http.requests)
     }
 
     @Test
-    fun `a dropped connection keeps the part, and the next call resumes it`() {
+    fun `a dropped connection keeps the part, and the next collection resumes it`() {
         http.dropAfter = 70_000
-        val e = assertFailsWith<DownloadException> { downloader.download(build, dir) }
+        val e = fails()
         assertEquals("onnx/model.onnx: connection reset", e.message)
+        assertTrue(e.cause is java.io.IOException)
         assertEquals(70_000, part("onnx/model.onnx").length())
         assertFalse(target("onnx/model.onnx").exists())
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir))
+        download()
         assertComplete()
         assertEquals(listOf(modelUrl to 0L, modelUrl to 70_000L, vocabUrl to 0L), http.requests)
     }
@@ -94,7 +111,7 @@ class ModelDownloaderTest {
         target("onnx").mkdirs()
         part("onnx/model.onnx").writeBytes(model.copyOf(100_000))
         http.ignoreRange = true
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir))
+        download()
         assertComplete()
         assertEquals(modelUrl to 100_000L, http.requests[0])
     }
@@ -103,7 +120,7 @@ class ModelDownloaderTest {
     fun `a part as long as the file, or longer, starts over`() {
         target("onnx").mkdirs()
         part("onnx/model.onnx").writeBytes(bytes(200_000, 5))
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir))
+        download()
         assertComplete()
         assertEquals(modelUrl to 0L, http.requests[0])
     }
@@ -111,16 +128,14 @@ class ModelDownloaderTest {
     @Test
     fun `a body that ends early keeps the part`() {
         http.truncateTo = 150_000
-        val e = assertFailsWith<DownloadException> { downloader.download(build, dir) }
-        assertEquals("onnx/model.onnx: 150000 of 200000 bytes", e.message)
+        assertEquals("onnx/model.onnx: 150000 of 200000 bytes", fails().message)
         assertEquals(150_000, part("onnx/model.onnx").length())
     }
 
     @Test
     fun `a body longer than the file is refused and the part deleted`() {
         http.extraBytes = 10
-        val e = assertFailsWith<DownloadException> { downloader.download(build, dir) }
-        assertEquals("onnx/model.onnx: more than 200000 bytes", e.message)
+        assertEquals("onnx/model.onnx: more than 200000 bytes", fails().message)
         assertFalse(part("onnx/model.onnx").exists())
         assertFalse(target("onnx/model.onnx").exists())
     }
@@ -128,8 +143,7 @@ class ModelDownloaderTest {
     @Test
     fun `bytes that don't match the catalog are deleted`() {
         http.corrupt = true
-        val e = assertFailsWith<DownloadException> { downloader.download(build, dir) }
-        assertEquals("onnx/model.onnx: SHA-256 does not match the catalog's", e.message)
+        assertEquals("onnx/model.onnx: SHA-256 does not match the catalog's", fails().message)
         assertFalse(part("onnx/model.onnx").exists())
         assertFalse(target("onnx/model.onnx").exists())
     }
@@ -139,28 +153,38 @@ class ModelDownloaderTest {
         target("onnx").mkdirs()
         part("onnx/model.onnx").writeBytes(model.copyOf(1_234))
         http.status = 404
-        val e = assertFailsWith<DownloadException> { downloader.download(build, dir) }
-        assertEquals("HTTP 404 for onnx/model.onnx", e.message)
+        assertEquals("HTTP 404 for onnx/model.onnx", fails().message)
         assertEquals(1_234, part("onnx/model.onnx").length())
     }
 
     @Test
     fun `no connection`() {
         http.failToConnect = true
-        val e = assertFailsWith<DownloadException> { downloader.download(build, dir) }
+        val e = fails()
         assertEquals("onnx/model.onnx: connection refused", e.message)
         assertTrue(e.cause is java.io.IOException)
     }
 
     @Test
-    fun `cancelling keeps the part for later`() {
-        var chunks = 0
-        val result = downloader.download(build, dir, progress = { chunks++ }, cancelled = { chunks >= 2 })
-        assertEquals(DownloadResult.CANCELLED, result)
+    fun `a collector that stops keeps exactly what it saw, and the next collection resumes`() {
+        val seen = runBlocking { downloader.download(build, dir.path).take(2).toList() }
+        assertEquals(131_072, seen.last().fileBytes)
         assertEquals(131_072, part("onnx/model.onnx").length())
         assertFalse(target("onnx/model.onnx").exists())
-        assertEquals(DownloadResult.DONE, downloader.download(build, dir))
+        download()
         assertComplete()
         assertEquals(modelUrl to 131_072L, http.requests[1])
+    }
+
+    @Test
+    fun `cancelling the collecting coroutine stops the download`() = runBlocking {
+        var events = 0
+        val job = launch { downloader.download(build, dir.path).collect { events++; if (events == 1) yield() } }
+        while (events == 0) yield()
+        job.cancel(); job.join()
+        assertTrue(job.isCancelled)
+        assertTrue(part("onnx/model.onnx").length() in 65_536L..131_072L, "part: ${part("onnx/model.onnx").length()}")
+        assertFalse(target("onnx/model.onnx").exists())
+        assertEquals(listOf(modelUrl to 0L), http.requests)
     }
 }

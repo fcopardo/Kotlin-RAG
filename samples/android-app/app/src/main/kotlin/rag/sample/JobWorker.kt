@@ -41,7 +41,7 @@ class JobWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         val t0 = SystemClock.elapsedRealtime()
         var last = ""  // label and whole percent last shown: one update per label change or percent
         return try {
-            val summary = job(applicationContext, inputData, { isStopped }) { step ->
+            val summary = job(applicationContext, inputData) { step ->
                 val shown = step.label + "|" + (if (step.total > 0) step.done * 100 / step.total else step.done)
                 if (shown != last) {
                     last = shown

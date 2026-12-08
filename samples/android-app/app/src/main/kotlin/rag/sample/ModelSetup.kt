@@ -4,10 +4,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import rag.android.ModelChoice
+import rag.android.PickedFolder
 import rag.android.RagModels
 import rag.catalog.DefaultCatalog
 import rag.catalog.FilesSource
@@ -38,7 +38,7 @@ object ModelSetup {
 
     /** The catalog builds whose files are in the models folder. */
     fun installed(context: Context): Set<String> =
-        catalog.builds().filter { ModelDirs.present(RagLibrary.modelsRoot(context), it) }.map { it.storedName }.toSet()
+        catalog.builds().filter { ModelDirs.present(RagLibrary.modelsRoot(context).path, it) }.map { it.storedName }.toSet()
 
     suspend fun offer(context: Context): FirstRunOffer {
         val memory = RagModels.memory(context)
@@ -88,33 +88,16 @@ object ModelSetup {
      * folder, found in the repository's layout or saved flat, then checks them against the catalog. Empty: imported
      * and chosen. Otherwise what is missing or wrong (nothing is chosen).
      */
-    suspend fun importTree(context: Context, build: FilesSource, tree: Uri): List<String> = withContext(Dispatchers.IO) {
-        val root = DocumentFile.fromTreeUri(context, tree) ?: return@withContext listOf("can't read that folder")
-        val dir = ModelDirs.dirOf(RagLibrary.modelsRoot(context), build)
-        for (f in build.files) {
-            val name = f.path.substringAfterLast('/')
-            val unique = build.files.count { it.path.substringAfterLast('/') == name } == 1
-            val doc = find(root, f.path) ?: if (unique) root.findFile(name) else null
-            if (doc == null || !doc.isFile) continue
-            val target = File(dir, f.path).apply { parentFile!!.mkdirs() }
-            val part = File(target.path + ".part")
-            context.contentResolver.openInputStream(doc.uri)!!.use { input -> part.outputStream().use { input.copyTo(it, 1 shl 20) } }
-            target.delete()
-            part.renameTo(target)
-        }
-        finish(context, build, ModelImport().check(build, dir))
-    }
+    suspend fun importTree(context: Context, build: FilesSource, tree: Uri): List<String> =
+        finish(context, build, PickedFolder(context.contentResolver, tree).import(build, ModelDirs.dirOf(RagLibrary.modelsRoot(context).path, build)))
 
     /** The same from a folder on the device ([source]; scripts push files there with adb). */
     suspend fun importDir(context: Context, build: FilesSource, source: File): List<String> = withContext(Dispatchers.IO) {
-        finish(context, build, ModelImport().import(build, source, ModelDirs.dirOf(RagLibrary.modelsRoot(context), build)))
+        finish(context, build, ModelImport().import(build, source.path, ModelDirs.dirOf(RagLibrary.modelsRoot(context).path, build)))
     }
 
     private fun finish(context: Context, build: FilesSource, problems: List<String>): List<String> {
         if (problems.isEmpty()) use(context, build.storedName)
         return problems
     }
-
-    private fun find(root: DocumentFile, path: String): DocumentFile? =
-        path.split('/').fold(root as DocumentFile?) { d, segment -> d?.findFile(segment) }
 }

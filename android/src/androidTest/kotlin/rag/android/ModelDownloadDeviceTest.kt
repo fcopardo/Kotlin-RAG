@@ -4,12 +4,14 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import rag.catalog.DefaultCatalog
-import rag.download.DownloadResult
-import rag.download.JdkHttpSource
 import rag.download.ModelDirs
 import rag.download.ModelDownloader
 import rag.embed.OnnxModels
@@ -30,20 +32,18 @@ class ModelDownloadDeviceTest {
         assumeTrue("ragDownload not set", InstrumentationRegistry.getArguments().getString("ragDownload") == "1")
         val build = DefaultCatalog.NOMIC_EMBED_TEXT_INT8
         val root = File(context.cacheDir, "models-download-test").apply { deleteRecursively() }
-        val downloader = ModelDownloader(JdkHttpSource())
+        val downloader = ModelDownloader()
+        val dir = ModelDirs.dirOf(root.path, build)
         try {
             val t0 = SystemClock.elapsedRealtime()
-            var last = 0L
-            val first = downloader.download(build, ModelDirs.dirOf(root, build), progress = { last = it.doneBytes }, cancelled = { last >= 5_000_000 })
-            assertEquals(DownloadResult.CANCELLED, first)
-            val resumedFrom = last
-            val second = downloader.download(build, ModelDirs.dirOf(root, build), progress = { last = it.doneBytes })
+            // Stop once 5 MB are in: the collector stops, the download stops with it and keeps the part.
+            val resumedFrom = runBlocking { downloader.download(build, dir).takeWhile { it.doneBytes < 5_000_000 }.lastOrNull()?.doneBytes ?: 0 }
+            val last = runBlocking { downloader.download(build, dir).last() }
             val seconds = (SystemClock.elapsedRealtime() - t0) / 1000.0
-            assertEquals(DownloadResult.DONE, second)
-            assertEquals(build.bytes, last)
-            assertTrue(ModelDirs.present(root, build))
+            assertEquals(build.bytes, last.doneBytes)
+            assertTrue(ModelDirs.present(root.path, build))
             assertTrue(RagModels.hasFiles(root, OnnxModels.NOMIC_EMBED_TEXT_INT8))
-            val embedder = OnnxModels.NOMIC_EMBED_TEXT_INT8.open(ModelDirs.dirOf(root, build))
+            val embedder = OnnxModels.NOMIC_EMBED_TEXT_INT8.open(File(dir))
             val v = embedder.embedQuery("where do roses grow")
             embedder.close()
             assertEquals(768, v.size)

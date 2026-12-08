@@ -40,7 +40,6 @@ dependencies {
     implementation("rag:android:0.1.0")
     // SentencePiece builds (snowflake-arctic-embed2, embeddinggemma): the tokenizer plugin (SPEC §20.1).
     implementation("rag:tokenizer-sentencepiece:0.1.0")
-    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
