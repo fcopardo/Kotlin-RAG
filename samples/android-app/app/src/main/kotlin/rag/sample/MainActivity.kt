@@ -1,8 +1,10 @@
 package rag.sample
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -19,6 +21,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import rag.catalog.ModelOption
+import rag.catalog.FilesSource
+import rag.catalog.DefaultCatalog
+import rag.android.ModelChoice
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +45,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private lateinit var status: TextView
+    private lateinit var modelBox: LinearLayout
     private lateinit var results: TextView
     private lateinit var resultList: LinearLayout
     private lateinit var query: EditText
@@ -48,17 +55,27 @@ class MainActivity : ComponentActivity() {
 
     private val pickBook = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importAndIndex) }
 
+    /** The build being imported while the folder picker is open. */
+    private var importing: FilesSource? = null
+    private val pickModelFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val build = importing ?: return@registerForActivityResult
+        if (uri != null) lifecycleScope.launch { reportImport(build, ModelSetup.importTree(this@MainActivity, build, uri)) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildViews()
-        observeIndexing()
+        observeJobs()
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         status.text = describeSetup()
+        showModelBox()
 
         handleExtras(intent)
         addOnNewIntentListener(::handleExtras)
     }
 
     private fun handleExtras(i: Intent) {
+        i.getStringExtra("model")?.let(::scriptModel)
         if (i.getBooleanExtra("indexFolder", false)) indexFolder()
         i.getStringExtra("query")?.let { q ->
             query.setText(q)
@@ -71,8 +88,92 @@ class MainActivity : ComponentActivity() {
 
     private fun describeSetup(): String {
         val tier = RagLibrary.tier(this)
-        val model = if (RagLibrary.hasModel(this)) "model ready" else "no model in ${RagLibrary.modelDir(this)}: keyword search only"
+        val m = RagLibrary.model(this)
+        val model = when {
+            m == null -> "keyword search only"
+            RagLibrary.hasModel(this) -> "${m.storedName} ready"
+            else -> "${m.storedName} not on this phone: keyword search only"
+        }
         return "Tier ${tier.name.lowercase()}, $model"
+    }
+
+    /**
+     * The model section (SPEC §20.1): before any choice, the first-run offer (the recommended option first, each with
+     * its size, languages and license); afterwards the model in use and a way to choose again.
+     */
+    private fun showModelBox() {
+        modelBox.removeAllViews()
+        status.text = describeSetup()
+        if (ModelChoice.get(this) != null) {
+            modelBox.addView(Button(this).apply {
+                text = "Choose another search model"
+                setOnClickListener { ModelChoice.clear(this@MainActivity); RagLibrary.reset(); showModelBox() }
+            })
+            return
+        }
+        lifecycleScope.launch {
+            val offer = ModelSetup.offer(this@MainActivity)
+            Log.i(TAG, "Model offer: recommended ${ModelSetup.key(offer.recommended)}; then ${offer.others.joinToString { ModelSetup.key(it) }}")
+            modelBox.addView(TextView(this@MainActivity).apply { text = "Choose a search model (you can change it later)" })
+            (listOf(offer.recommended) + offer.others).forEachIndexed { i, option ->
+                modelBox.addView(Button(this@MainActivity).apply {
+                    text = (if (i == 0) "Recommended: " else "") + ModelSetup.label(option)
+                    setOnClickListener { act(option) }
+                })
+                val build = when (option) { is ModelOption.Download -> option.build; is ModelOption.Import -> option.build; else -> null }
+                if (build != null) modelBox.addView(TextView(this@MainActivity).apply {
+                    text = (if (option is ModelOption.Import) "Get its files from ${build.pageUrl}, then pick their folder. " else "") + ModelSetup.license(build)
+                    autoLinkMask = android.text.util.Linkify.WEB_URLS
+                    textSize = 12f
+                })
+            }
+        }
+    }
+
+    private fun act(option: ModelOption) {
+        when (option) {
+            is ModelOption.Download -> { Jobs.download(this, option.build.storedName); status.text = "Downloading ${option.build.storedName}…" }
+            is ModelOption.Import -> {
+                importing = option.build
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(option.build.pageUrl)))
+                pickModelFolder.launch(null)
+            }
+            // Searches keep the old model's vectors until the library has the new one's (ModelSwitch).
+            is ModelOption.UseInstalled -> { ModelSetup.use(this, option.build.storedName); Jobs.embedLibrary(this); showModelBox() }
+            ModelOption.KeywordsOnly -> { ModelSetup.keywordsOnly(this); showModelBox() }
+        }
+    }
+
+    private fun reportImport(build: FilesSource, problems: List<String>) {
+        if (problems.isEmpty()) Jobs.embedLibrary(this)
+        if (problems.isEmpty()) Log.i(TAG, "Imported ${build.storedName}; it is the search model now")
+        else Log.i(TAG, "Import of ${build.storedName} failed: ${problems.joinToString("; ")}")
+        status.text = if (problems.isEmpty()) describeSetup() else "Those files don't match ${build.storedName}: ${problems.joinToString("; ")}"
+        showModelBox()
+    }
+
+    /**
+     * Scripts drive the choice with `--es model …`: `offer` (log it), `download:<stored name>`, `use:<stored name>`,
+     * `import:<stored name>:<folder on the device>`, `keywords`, `reset` (no choice), `drop` (free old vectors).
+     */
+    private fun scriptModel(command: String) {
+        val parts = command.split(':', limit = 3)
+        val build = parts.getOrNull(1)?.let { DefaultCatalog.CATALOG.build(it) }
+        when (parts[0]) {
+            "reset" -> { ModelChoice.clear(this); RagLibrary.reset(); showModelBox() }
+            "keywords" -> act(ModelOption.KeywordsOnly)
+            "download" -> build?.let { act(ModelOption.Download(it)) }
+            "use" -> build?.let { act(ModelOption.UseInstalled(it)) }
+            "import" -> if (build != null) lifecycleScope.launch { reportImport(build, ModelSetup.importDir(this@MainActivity, build, File(parts[2]))) }
+            "offer" -> showModelBox()
+            // Frees the old model's vectors once a switch is over (RagEngine.droppableModels).
+            "drop" -> lifecycleScope.launch {
+                val engine = RagLibrary.engine(this@MainActivity)
+                val names = engine.droppableModels()
+                val books = names.sumOf { engine.dropModel(it) }
+                Log.i(TAG, "Dropped ${names.ifEmpty { listOf("nothing") }.joinToString()} ($books book vector sets)")
+            }
+        }
     }
 
     /**
@@ -82,10 +183,10 @@ class MainActivity : ComponentActivity() {
     private fun indexFolder() {
         lifecycleScope.launch {
             val books = withContext(Dispatchers.IO) {
-                RagLibrary.booksDir(this@MainActivity).listFiles().orEmpty().filter { f -> f.isFile && formatOf(f) != null }
+                BookFiles.inFolder(RagLibrary.booksDir(this@MainActivity))
             }
             if (books.isEmpty()) status.text = "No book, document or source file in ${RagLibrary.booksDir(this@MainActivity)}"
-            books.forEach { IndexWorker.enqueue(this@MainActivity, it) }
+            if (books.isNotEmpty()) Jobs.indexBooks(this@MainActivity)
         }
     }
 
@@ -103,7 +204,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } }
                     // A source file keeps its name: its extension says the language (the content can't).
-                    val format = (if (isSourceFile(name)) BookFormat.CODE else formatOf(temp)) ?: return@withContext null
+                    val format = (if (BookFiles.isSourceFile(name)) BookFormat.CODE else BookFiles.formatOf(temp)) ?: return@withContext null
                     val target = uniqueFile(books, withExtension(name, format))
                     temp.copyTo(target)
                     target
@@ -116,7 +217,7 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             Log.i(TAG, "indexing ${imported.name}")
-            IndexWorker.enqueue(this@MainActivity, imported)
+            Jobs.indexBooks(this@MainActivity)
         }
     }
 
@@ -125,15 +226,6 @@ class MainActivity : ComponentActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }?.replace(Regex("[/\\\\:*?\"<>|]"), "_")?.takeIf { it.isNotBlank() } ?: "book"
-
-    private fun isSourceFile(name: String) = name.substringAfterLast('.', "").lowercase() in BookFormats.CODE_EXTENSIONS
-
-    /** The file's format: [BookFormat.CODE] for a source file name, else by content; null if unreadable. */
-    private fun formatOf(file: File): BookFormat? = if (isSourceFile(file.name)) BookFormat.CODE else try {
-        BookFormats.sniff(file)
-    } catch (e: RagException) {
-        null
-    }
 
     /**
      * [name] ending in an extension of its format: "Compose internals" → "Compose internals.pdf",
@@ -154,19 +246,24 @@ class MainActivity : ComponentActivity() {
             .first { !it.exists() }
     }
 
-    private fun observeIndexing() {
+    /** Shows the job queue ([JobWorker]): what runs now, and how the last job ended. */
+    private fun observeJobs() {
         lifecycleScope.launch {
-            WorkManager.getInstance(this@MainActivity).getWorkInfosByTagFlow(IndexWorker.TAG).collectLatest { works ->
-                val running = works.filter { it.state == WorkInfo.State.RUNNING }
-                val failed = works.filter { it.state == WorkInfo.State.FAILED }.mapNotNull { it.outputData.getString(IndexWorker.KEY_ERROR) }
-                val lines = running.map { w ->
-                    val done = w.progress.getInt(IndexWorker.KEY_DONE, 0)
-                    val total = w.progress.getInt(IndexWorker.KEY_TOTAL, 0)
-                    if (total > 0) "Embedding $done / $total" else "Reading the book…"
-                } + failed.map { "Failed: $it" } +
-                    "${works.count { it.state == WorkInfo.State.SUCCEEDED }} of ${works.size} books indexed"
-                status.text = describeSetup() + "\n" + lines.joinToString("\n")
-                Log.i(TAG, lines.joinToString("; "))
+            WorkManager.getInstance(this@MainActivity).getWorkInfosForUniqueWorkFlow(JobWorker.WORK).collectLatest { works ->
+                val running = works.firstOrNull { it.state == WorkInfo.State.RUNNING }
+                val ended = works.lastOrNull { it.state.isFinished }
+                val line = when {
+                    running != null -> {
+                        val label = running.progress.getString(JobWorker.KEY_LABEL) ?: "Starting…"
+                        val done = running.progress.getLong(JobWorker.KEY_DONE, 0)
+                        val total = running.progress.getLong(JobWorker.KEY_TOTAL, 0)
+                        if (total > 0) "$label: ${done * 100 / total}%" else label
+                    }
+                    ended != null -> (if (ended.state == WorkInfo.State.FAILED) "Failed: " else "") + ended.outputData.getString(JobWorker.KEY_RESULT).orEmpty()
+                    else -> ""
+                }
+                if (running == null && ended?.state == WorkInfo.State.SUCCEEDED) showModelBox()
+                status.text = describeSetup() + if (line.isEmpty()) "" else "\n" + line
             }
         }
     }
@@ -202,7 +299,7 @@ class MainActivity : ComponentActivity() {
                     }
                     kindHits.forEach { hit ->
                         resultList.addView(resultView(hit))
-                        log.append("\n").append(citation(hit)).append(" [").append(hit.language).append("]")
+                        log.append("\n").append(citation(hit)).append(" [").append(hit.matchType).append(", ").append(hit.language).append("]")
                     }
                 }
                 Log.i(TAG, log.toString())
@@ -248,7 +345,7 @@ class MainActivity : ComponentActivity() {
      */
     private suspend fun open(hit: Hit) {
         val file = RagLibrary.fileFor(this, hit.bookId)
-        val format = file?.let { withContext(Dispatchers.IO) { formatOf(it) } }
+        val format = file?.let { withContext(Dispatchers.IO) { BookFiles.formatOf(it) } }
         if (file != null && (format == BookFormat.PDF || format == BookFormat.EPUB)) {
             Log.i(TAG, "opening ${file.name}, ${file.path}, ${file.extension} at ${citation(hit)}")
             BookViewerActivity.open(this, file, hit, citation(hit))
@@ -260,6 +357,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buildViews() {
         status = TextView(this)
+        modelBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         results = TextView(this)
         resultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         query = EditText(this).apply { hint = "Ask something about your books" }
@@ -276,7 +374,7 @@ class MainActivity : ComponentActivity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 48)
-            listOf(status, pick, folder, query, subject, kindFilter, languageFilter, go, results, resultList).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            listOf(status, modelBox, pick, folder, query, subject, kindFilter, languageFilter, go, results, resultList).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         }
         setContentView(ScrollView(this).apply { addView(column) }.also(BookViewerActivity::padForSystemBars))
     }
@@ -287,7 +385,7 @@ class MainActivity : ComponentActivity() {
         /**
          * What the system file picker may offer: books, documents (Markdown, text, HTML, Word) and source
          * files (any text type; JavaScript has its own). A file without an extension, and many source files,
-         * are typed application/octet-stream, so it's allowed too; [formatOf] then checks the file.
+         * are typed application/octet-stream, so it's allowed too; [BookFiles.formatOf] then checks the file.
          */
         val BOOK_TYPES = arrayOf(
             "application/pdf", "application/epub+zip", "text/*", "application/javascript",

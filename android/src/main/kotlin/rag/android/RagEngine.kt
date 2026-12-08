@@ -23,6 +23,17 @@ import rag.language.DocumentLanguages
 import rag.search.Hit
 import rag.search.Mode
 import rag.search.Searcher
+import rag.catalog.DefaultCatalog
+import rag.catalog.LibraryEmbedResult
+import rag.catalog.LibraryProgress
+import rag.catalog.LibraryTasks
+import rag.catalog.ModelSwitch
+import rag.embed.OnnxModel
+import rag.embed.OnnxModels
+import rag.catalog.LibraryModels
+import rag.catalog.ModelCatalog
+import rag.catalog.NeededModel
+import rag.catalog.Platform
 import rag.store.BookRow
 import rag.store.BundledSqlDriver
 import rag.store.SqliteStore
@@ -58,6 +69,8 @@ class RagEngine(
     private val bitsCacheBytes: Long = Searcher.BITS_CACHE_BYTES,
     /** The language queries are written in unless a search says (SPEC §19.4), e.g. the app's language; null: detect. */
     private val defaultLanguage: String? = null,
+    /** The models the library may name (SPEC §20.1), for [modelStatus]. */
+    private val catalog: ModelCatalog = DefaultCatalog.CATALOG,
 ) : Closeable {
 
     /**
@@ -93,13 +106,32 @@ class RagEngine(
      * The searcher for a search over [languages] (null: every language in the library): the provider's model for
      * those languages (SPEC §19.4), or its default embedder.
      */
-    private fun searcher(languages: Collection<String>? = null, bookId: Long? = null): Searcher {
-        val scope = when {
-            bookId != null -> setOfNotNull(store.book(bookId)?.language)
-            languages != null -> languages.map(DocumentLanguages::normalize).toSet()
-            else -> store.books().map { it.language }.toSet()
+    /**
+     * The model a search over [languages] (or [bookId]) uses: the policy's, unless the library is changing model and the
+     * old vectors still cover more books ([ModelSwitch], SPEC §20.1). Null: a fixed embedder or none.
+     */
+    private fun searchModel(languages: Collection<String>?, bookId: Long?): OnnxModel? {
+        val all = store.books()
+        val inScope = when {
+            bookId != null -> all.filter { it.id == bookId }
+            languages != null -> languages.map(DocumentLanguages::normalize).toSet().let { set -> all.filter { it.language in set || it.language == "zxx" } }
+            else -> all
         }
-        val embedder = provider.searchModel(scope)?.let(provider::embedderFor) ?: provider.embedder()
+        val scope = when {
+            bookId != null -> inScope.map { it.language }.toSet()
+            languages != null -> languages.map(DocumentLanguages::normalize).toSet()
+            else -> all.map { it.language }.toSet()
+        }
+        val wanted = provider.searchModel(scope) ?: provider.defaultModel()
+        val pick = ModelSwitch.searchModel(wanted?.storedName, inScope, provider::has)
+        return if (pick == wanted?.storedName) wanted else OnnxModels.ALL.firstOrNull { it.storedName == pick }
+    }
+
+    /** The stored name of the vectors a search over [languages] uses now (SPEC §20.1); null: keyword search or a fixed embedder. */
+    suspend fun searchModelFor(languages: Collection<String>? = null): String? = locked { searchModel(languages, null)?.storedName }
+
+    private fun searcher(languages: Collection<String>? = null, bookId: Long? = null): Searcher {
+        val embedder = searchModel(languages, bookId)?.let(provider::embedderFor) ?: provider.embedder()
         searchers[embedder?.model]?.let { (e, s) -> if (e === embedder) return s }
         return Searcher(store, embedder, warn = { android.util.Log.w(TAG, it) }, keywordsOnModelMismatch = true, bitsCacheBytes = bitsCacheBytes, defaultLanguage = defaultLanguage)
             .also { searchers[embedder?.model] = embedder to it }
@@ -120,54 +152,75 @@ class RagEngine(
         /** The document's language as an ISO 639 code, instead of detecting it (SPEC §19.4). */
         language: String? = null,
         progress: Progress = Progress { _, _ -> },
-    ): IndexResult = locked {
-        val context = coroutineContext
-        try {
-            // A provider with routes (SPEC §19.4): store first, then embed with each model the document's language needs,
-            // one model at a time. Without routes: the one embedder, as before.
-            val routed = embed && provider.indexModels(DocumentLanguages.NONE).isNotEmpty()
-            // Not provider.embedder().takeIf { … }: that would load the default model even when it isn't used.
-            val embedder = if (embed && !routed) provider.embedder() else null
-            val result = indexer.index(file, tocPages, reindex, embedder, embedDim, locationSize, language) { done, total ->
-                context.ensureActive()
-                progress.onBatch(done, total)
+    ): IndexResult {
+        // A provider with routes (SPEC §19.4): store first, then embed with each model the document's language needs,
+        // one model at a time, in chunks that release the lock so searches go on (SPEC §20.1). Without routes: the one
+        // embedder, as before.
+        val routed = embed && provider.indexModels(DocumentLanguages.NONE).isNotEmpty()
+        val result = locked {
+            val context = coroutineContext
+            try {
+                // Not provider.embedder().takeIf { … }: that would load the default model even when it isn't used.
+                val embedder = if (embed && !routed) provider.embedder() else null
+                indexer.index(file, tocPages, reindex, embedder, embedDim, locationSize, language) { done, total ->
+                    context.ensureActive()
+                    progress.onBatch(done, total)
+                }
+            } finally {
+                searchers.clear()
             }
-            if (!routed || result.skipped) result else result.copy(embedded = embedRouted(result.bookId, progress))
-        } finally {
-            searchers.clear()
         }
+        return if (!routed || result.skipped) result else result.copy(embedded = embedRouted(result.bookId, progress))
     }
 
     /**
      * Embeds [bookId] with every model its language needs ([ModelProvider.indexModels]), each loaded in turn; models
-     * whose files are missing are skipped. Progress restarts for each model. The last model's result, or null if none.
+     * whose files are missing are skipped. Each model goes [EMBED_CHUNK] texts at a time, each chunk under the lock and
+     * the lock released between them, so a search waits for one chunk at most (SPEC §20.1). Progress restarts for each
+     * model. The last model's result (texts summed over its chunks), or null if none. Called without the lock.
      */
     private suspend fun embedRouted(bookId: Long, progress: Progress): EmbedResult? {
         val context = coroutineContext
-        val language = store.book(bookId)!!.language
+        val language = locked { store.book(bookId)!!.language }
         var last: EmbedResult? = null
         for (model in provider.indexModels(language)) {
-            val embedder = provider.embedderFor(model) ?: continue
-            last = indexer.embed(bookId, embedder, embedDim, add = true) { done, total ->
-                context.ensureActive()
-                progress.onBatch(done, total)
+            var done = 0
+            var copied = 0
+            var total = -1
+            while (true) {
+                val chunk = locked {
+                    val embedder = provider.embedderFor(model) ?: return@locked null
+                    try {
+                        indexer.embed(bookId, embedder, embedDim, add = true, limit = EMBED_CHUNK) { d, t ->
+                            context.ensureActive()
+                            if (total < 0) total = t
+                            progress.onBatch(done + d, total)
+                        }
+                    } finally {
+                        searchers.clear()
+                    }
+                } ?: break
+                done += chunk.embedded
+                copied += chunk.copied
+                last = EmbedResult(done, copied, chunk.status)
+                if (chunk.status == "complete") break
             }
         }
         return last
     }
 
     /** Embeds what [index] didn't finish (e.g. after a cancellation). */
-    suspend fun embed(bookId: Long, progress: Progress = Progress { _, _ -> }): EmbedResult = locked {
-        val context = coroutineContext
+    suspend fun embed(bookId: Long, progress: Progress = Progress { _, _ -> }): EmbedResult {
         if (provider.indexModels(DocumentLanguages.NONE).isNotEmpty()) {
-            try {
-                return@locked requireNotNull(embedRouted(bookId, progress)) { "RagEngine has no model for book $bookId" }
-            } finally {
-                searchers.clear()
-            }
+            return requireNotNull(embedRouted(bookId, progress)) { "RagEngine has no model for book $bookId" }
         }
+        return locked { embedFixed(bookId, progress) }
+    }
+
+    private suspend fun embedFixed(bookId: Long, progress: Progress): EmbedResult {
+        val context = coroutineContext
         val embedder = requireNotNull(provider.embedder()) { "RagEngine has no embedder" }
-        try {
+        return try {
             indexer.embed(bookId, embedder, embedDim) { done, total ->
                 context.ensureActive()
                 progress.onBatch(done, total)
@@ -175,6 +228,53 @@ class RagEngine(
         } finally {
             searchers.clear()
         }
+    }
+
+    /**
+     * Gives every book the vectors its language needs from the current models (SPEC §20.1): after choosing a model,
+     * the whole library is embedded with it in the background while searches keep using the old vectors until the new
+     * ones are complete ([ModelSwitch]). Other vectors are kept. A plain suspend function: run it in any coroutine, or
+     * from a worker that only looks at the result; cancelling stops between chunks and a later call resumes.
+     */
+    suspend fun embedLibrary(progress: (LibraryProgress) -> Unit = {}): LibraryEmbedResult {
+        val books = locked { store.books() }
+        return LibraryTasks.embedAll(
+            books,
+            needs = { b -> provider.indexModels(b.language).any { m -> b.model(m.storedName)?.status != "complete" } },
+            embed = { id, onBatch -> embedRouted(id) { d, t -> onBatch(d, t) } ?: error("no model files on this device for book $id") },
+            progress = progress,
+        )
+    }
+
+    /**
+     * The stored names whose vectors can be removed now ([ModelSwitch.droppable]): old models whose switch is over for
+     * every book that holds them, and that no book's language needs. What an app offers to free after [embedLibrary].
+     */
+    suspend fun droppableModels(): List<String> = locked { ModelSwitch.droppable(store.books(), ::neededModels) }
+
+    /**
+     * Removes [storedName]'s vectors from every book that has them, and returns how many books that was. Refuses
+     * ([IllegalArgumentException]) a model not in [droppableModels], so a search never loses the vectors it uses.
+     */
+    suspend fun dropModel(storedName: String): Int = locked {
+        val books = store.books()
+        require(storedName in ModelSwitch.droppable(books, ::neededModels)) { "$storedName is still needed by this library" }
+        val holding = books.filter { it.model(storedName) != null }
+        try {
+            holding.forEach { store.clearEmbeddings(it.id, storedName) }
+        } finally {
+            searchers.clear()
+        }
+        holding.size
+    }
+
+    /**
+     * The stored names [book] should have vectors from: its language's models; with none (keyword search, or an
+     * engine given one embedder), the fixed embedder's model. Opens no model.
+     */
+    private fun neededModels(book: BookRow): Set<String> {
+        val routed = provider.indexModels(book.language).map { it.storedName }
+        return if (routed.isNotEmpty()) routed.toSet() else setOfNotNull((provider as? FixedModelProvider)?.embedder()?.model)
     }
 
     /**
@@ -271,6 +371,12 @@ class RagEngine(
 
     suspend fun books(): List<BookRow> = locked { store.books() }
 
+    /**
+     * The models this library has vectors from, whether the provider has each one on the device, and how to get the
+     * missing ones (SPEC §20.1): what an app shows instead of searching by keywords without saying why.
+     */
+    suspend fun modelStatus(): List<NeededModel> = locked { LibraryModels.needed(store.books(), catalog, Platform.PHONE, provider::has) }
+
     /** What a book is about: its file's subjects, plus any from `rag subjects` on the desktop (SPEC §8.5). */
     suspend fun subjects(bookId: Long): List<BookSubject> = locked { store.subjects(bookId) }
 
@@ -284,6 +390,9 @@ class RagEngine(
     companion object {
         /** Characters of a section [sectionText] returns at most: enough for any section of a book. */
         const val SECTION_MAX_CHARS = 100_000
+
+        /** Texts embedded per lock (one batch): a search during background embedding waits for one chunk at most. */
+        const val EMBED_CHUNK = 32
         private const val TAG = "RagEngine"
     }
 }

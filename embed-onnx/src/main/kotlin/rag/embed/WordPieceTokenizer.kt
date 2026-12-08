@@ -3,8 +3,19 @@ package rag.embed
 import java.io.File
 import java.text.Normalizer
 
-/** Token ids for one text: `[CLS] … [SEP]`, at most [WordPieceTokenizer.maxLength] long. */
+/** Token ids for one text, special tokens included (`[CLS] … [SEP]`, `<s> … </s>`), at most the tokenizer's maxLength. */
 data class Encoding(val ids: LongArray, val attentionMask: LongArray)
+
+/**
+ * Turns a text into a model's token ids (SPEC §20.1). [WordPieceTokenizer] here; SentencePiece tokenizers come from the
+ * `tokenizer-sentencepiece` plugin module.
+ */
+interface Tokenizer {
+    /** The longest encoding [encode] returns, special tokens included. */
+    val maxLength: Int
+
+    fun encode(text: String): Encoding
+}
 
 /**
  * BERT-uncased WordPiece tokenizer in pure Kotlin (SPEC §15.2), as defined by the model's
@@ -14,16 +25,16 @@ data class Encoding(val ids: LongArray, val attentionMask: LongArray)
  */
 class WordPieceTokenizer(
     private val vocab: Map<String, Int>,
-    val maxLength: Int = 512,
+    override val maxLength: Int = 512,
     private val maxCharsPerWord: Int = 100,
-) {
+) : Tokenizer {
     private val unk = id("[UNK]")
     private val cls = id("[CLS]")
     private val sep = id("[SEP]")
 
     private fun id(token: String) = vocab[token] ?: throw IllegalArgumentException("vocabulary has no $token")
 
-    fun encode(text: String): Encoding {
+    override fun encode(text: String): Encoding {
         val pieces = preTokenize(normalize(text)).flatMap(::wordPiece)
         val ids = (listOf(cls) + pieces.take(maxLength - 2) + listOf(sep)).map { it.toLong() }.toLongArray()
         return Encoding(ids, LongArray(ids.size) { 1L })

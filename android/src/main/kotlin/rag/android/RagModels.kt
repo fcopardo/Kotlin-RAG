@@ -15,9 +15,9 @@ enum class DeviceTier { LARGE, SMALL }
 data class DeviceMemory(val totalBytes: Long, val lowRam: Boolean)
 
 /**
- * Picks the embedding model for a phone, by the rules of [ModelPolicies.current] (SPEC §19.2). The library doesn't download models: the app ships or
- * fetches the files [OnnxModel] names (`modelFile`, `vocabFile` from `repository`) and opens them
- * with [OnnxModel.open].
+ * Picks the embedding model for a phone, by the rules of [ModelPolicies.current] (SPEC §19.2), and opens it from the
+ * files [OnnxModel] names under a models folder. The files get there through `model-files` (downloads and imports
+ * checked against the catalog, SPEC §20) or by hand; see docs/ANDROID.md §4.
  *
  * An index searched on a phone must have vectors from that phone's model; `rag embed --add` puts
  * both models' vectors in one desktop-built DB. Books without them are searched by keywords.
@@ -46,10 +46,15 @@ object RagModels {
      * docs/ANDROID.md §4) when their files are there, keeping as many loaded as the engine's policy allows.
      */
     fun provider(context: Context, modelsRoot: File): CachingModelProvider =
-        CachingModelProvider(memory(context)) { model, tier, policy ->
-            val dir = File(modelsRoot, model.directoryName)
-            if (dir.resolve(model.modelFile).isFile && dir.resolve(model.vocabFile).isFile) model.open(dir, policy.sessionOptions(tier)) else null
+        CachingModelProvider(memory(context), present = { hasFiles(modelsRoot, it) }) { model, tier, policy ->
+            if (hasFiles(modelsRoot, model)) model.open(File(modelsRoot, model.directoryName), policy.sessionOptions(tier)) else null
         }
+
+    /** Whether `modelsRoot/<model.directoryName>` holds every file of [model] ([OnnxModel.files]). */
+    fun hasFiles(modelsRoot: File, model: OnnxModel): Boolean {
+        val dir = File(modelsRoot, model.directoryName)
+        return model.files.all { dir.resolve(it).isFile }
+    }
 
     fun memory(context: Context): DeviceMemory {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

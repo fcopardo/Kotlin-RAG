@@ -1,0 +1,66 @@
+{"text": ""}
+{"text": " "}
+{"text": "  "}
+{"text": "a"}
+{"text": "Hello world"}
+{"text": "Hello  world"}
+{"text": " Hello"}
+{"text": "Hello "}
+{"text": "  leading and trailing  "}
+{"text": "The quick brown fox jumps over the lazy dog."}
+{"text": "Roses need sun, water and patience."}
+{"text": "¿Dónde está la biblioteca? Está al final del pasillo."}
+{"text": "El niño comió pingüino y ñandú."}
+{"text": "Canción, corazón, acción, pequeño, cigüeña, España."}
+{"text": "Árbol ÉPOCA Índice Ópera Último Ñu"}
+{"text": "Era cerca de medianoche y el ministro estaba sentado solo en su oficina."}
+{"text": "La varita mágica brillaba en la oscuridad del aula."}
+{"text": "C'est l'été à Paris; où est-il ?"}
+{"text": "Straße, Größe, Übermut"}
+{"text": "naïve café résumé coöperate"}
+{"text": "á é ñ (combining)"}
+{"text": "ﬁ ﬂ ﬀ ligatures"}
+{"text": "ＡＢＣ　ｆｕｌｌ　ｗｉｄｔｈ　１２３"}
+{"text": "① ② ½ ¼ ™ ℃ ㎏"}
+{"text": "non breaking space"}
+{"text": "zero​width‍joiner"}
+{"text": "tab\tseparated\tvalues"}
+{"text": "line\nbreak"}
+{"text": "two\n\nparagraphs"}
+{"text": "many\n\n\n\n\nbreaks"}
+{"text": "windows\r\nline"}
+{"text": "\t\tindented"}
+{"text": "spaces    inside    text"}
+{"text": "emoji 😀 👍🏽 👨‍👩‍👧 🇨🇱"}
+{"text": "中文测试，这是一个句子。"}
+{"text": "日本語のテキストです。"}
+{"text": "한국어 문장입니다."}
+{"text": "العربية نص قصير"}
+{"text": "Ελληνικά κείμενο"}
+{"text": "Русский текст для проверки"}
+{"text": "हिन्दी पाठ"}
+{"text": "ไทย ภาษา"}
+{"text": "mixed English y español en una frase"}
+{"text": "<s> literal special </s>"}
+{"text": "<mask> and <pad>"}
+{"text": "<unused5> and <start_of_turn>user"}
+{"text": "<bos>text<eos>"}
+{"text": "▁ already metaspace ▁▁"}
+{"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"text": "supercalifragilisticexpialidocious antidisestablishmentarianism"}
+{"text": "2024-12-01 12:34:56.789 +03:00"}
+{"text": "π ≈ 3.14159; e^(iπ) + 1 = 0; ∑ x² ≥ 0"}
+{"text": "https://example.com/path?query=1&other=two#frag"}
+{"text": "fun main() { println(\"Hello, $name!\") }"}
+{"text": "val x: Map<String, List<Int>> = mapOf()"}
+{"text": "def f(x):\n    return x ** 2\n"}
+{"text": "SELECT * FROM book WHERE id = ?;"}
+{"text": "    four leading spaces"}
+{"text": "\u0000control\u0001chars"}
+{"text": "trailing newline\n"}
+{"text": "...!!!???"}
+{"text": "\"quoted\" 'single' «guillemets» „low“"}
+{"text": "I'm, you're, it's, don't"}
+{"text": "e.g. i.e. etc. vs. Mr. Dr."}
+{"text": "UPPER lower MiXeD"}
+{"text": "123 4567 89.10 1,000,000"}

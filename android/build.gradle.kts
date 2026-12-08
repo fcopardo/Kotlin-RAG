@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "rag.android"
-    compileSdk = 35
+    compileSdk = 37 // OkHttp 5 (under Ktor's engine, model-files) needs 37; minSdk and targetSdk are unchanged
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -43,6 +43,7 @@ dependencies {
     api(project(":code"))
     api(project(":store-bundled"))
     api(project(":embed-onnx"))
+    api(project(":model-files"))
     api(project(":pdf-pdfbox-android"))
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // api: RagModels.sessionOptions and OnnxModel.open take ONNX Runtime types.
@@ -52,6 +53,7 @@ dependencies {
     testImplementation(kotlin("test-junit"))
 
     androidTestImplementation(testFixtures(project(":core")))
+    androidTestImplementation(project(":tokenizer-sentencepiece"))
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation(kotlin("test-junit"))

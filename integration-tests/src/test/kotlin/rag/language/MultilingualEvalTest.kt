@@ -125,9 +125,11 @@ class MultilingualEvalTest {
     fun `one model on every set, with Ollama`() {
         requireBooks()
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
-        val model = System.getenv("RAG_EVAL_MODEL") ?: EmbeddingModel.DEFAULT.name
-        // The known prefixes, with the Ollama tag kept ("qwen3-embedding:0.6b"): Ollama needs it to find the model.
-        val embedder = OllamaEmbedder(EmbeddingModel.forName(model).copy(name = model))
+        // An ONNX build through this project's runtime (RAG_EVAL_ONNX), or Ollama with the known prefixes and the tag kept
+        // ("qwen3-embedding:0.6b"): Ollama needs it to find the model.
+        val embedder = rag.onnxEvalEmbedder()
+            ?: (System.getenv("RAG_EVAL_MODEL") ?: EmbeddingModel.DEFAULT.name).let { OllamaEmbedder(EmbeddingModel.forName(it).copy(name = it), baseUrl = rag.evalUrl()) }
+        val model = embedder.model
         val dim = if (System.getenv("RAG_EVAL_DIM").isNullOrBlank()) embedder.dim else rag.evalDim(embedder)
         val t = System.nanoTime()
         listOf(compose, spanish).forEach { Indexer(store).embed(it, embedder, embedDim = dim, add = true) }

@@ -4,9 +4,11 @@ plugins {
 
 android {
     namespace = "rag.sample"
-    compileSdk = 36 // current AndroidX needs 36; the library itself compiles against 35
+    compileSdk = 37 // the library compiles against 37 (OkHttp 5 under Ktor); targetSdk unchanged
     defaultConfig {
         applicationId = "rag.sample"
+        // `-Pgate`: a second install (rag.sample.gate) for scripted first runs, leaving rag.sample's data alone.
+        if (project.hasProperty("gate")) applicationIdSuffix = ".gate"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -38,6 +40,8 @@ kotlin {
 
 dependencies {
     implementation("rag:android:0.1.0")
+    // SentencePiece builds (snowflake-arctic-embed2, embeddinggemma): the tokenizer plugin (SPEC §20.1).
+    implementation("rag:tokenizer-sentencepiece:0.1.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")

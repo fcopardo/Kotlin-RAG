@@ -266,6 +266,17 @@ rag books --db <file>
 
 Shows each book's id, title, how its chapters were found, its embedding models, and its subjects.
 
+### `rag models`: which models a library needs
+
+```bash
+rag models --db <file> [--ollama-url <url>] [--onnx-dir <dir>]
+```
+
+Lists each model the library's vectors come from: the books that use it, whether its vectors are
+complete or partial, and whether this machine has it (pulled in Ollama, or its ONNX files in
+`--onnx-dir`), with how to get a missing one (`ollama pull <name>`). `--db` is required;
+`--ollama-url` defaults to `http://localhost:11434`.
+
 ### `rag dump`: look inside a book
 
 ```bash
@@ -432,44 +443,39 @@ and hands it the passages; the server reads `"null"` and `"10"` arguments as mea
 
 ### Android
 
-**To add this to an app, follow [docs/ANDROID.md](docs/ANDROID.md)**: Gradle setup, model files,
-background indexing, search, shipping a desktop-built database, and a sample app
-([samples/android-app](samples/android-app)). In short:
+**To add this to an app, follow [docs/ANDROID.md](docs/ANDROID.md)**: Gradle setup, model choice,
+downloads and imports, background indexing and jobs, search, switching models, shipping a
+desktop-built database, and a sample app ([samples/android-app](samples/android-app)). In short:
 
 `RagEngine` indexes and searches on the device with the same index format as the desktop, so a
 `.db` built with `rag index` can be copied to a phone and searched there:
 
 ```kotlin
-val engine = RagEngine(context, File(context.filesDir, "books.db"))      // keyword search only
+val engine = RagEngine(context, File(context.filesDir, "books.db"))   // keyword search only
 val hits = engine.search("attack by stratagem", k = 5)
-
-// With on-device embeddings: the model depends on the phone's RAM (SPEC.md §15.9).
-val tier = RagModels.tier(RagModels.memory(context))   // LARGE at ≥ 6 GB, else SMALL
-val model = RagModels.model(tier)                      // which files the app must provide
-val embedder = RagModels.open(tier, File(modelsDir, model.directoryName))
-RagEngine(context, dbFile, embedder).use { it.index(bookFile) { done, total -> /* progress */ } }
-embedder.close() // the engine doesn't close the embedder: it can be shared
 ```
 
-| Tier | Model | Files (from Hugging Face) | On a Galaxy S25 |
-|---|---|---|---|
-| Large (≥ 6 GB RAM) | `mxbai-embed-large` int8 | `mixedbread-ai/mxbai-embed-large-v1`: `onnx/model_quantized.onnx` (337 MB), `vocab.txt` | 205-page book in ~1.8 min, peak 585 MB, recall@5 0.80 |
-| Small | `nomic-embed-text` int8 | `nomic-ai/nomic-embed-text-v1.5`: `onnx/model_quantized.onnx` (137 MB), `vocab.txt` | ~1.1 min, peak 384 MB, recall@5 0.75 |
+Meaning-based search needs an embedding model, and the user picks one at first run: the catalog
+recommends a build from the phone's memory and the documents' languages. The app downloads the
+Apache-licensed ones (`snowflake-arctic-embed2@onnx-int8` for multilingual libraries on large
+phones, `nomic-embed-text@onnx-int8`, `mxbai-embed-large`) and imports `embeddinggemma` from files
+the user gets under Gemma's terms. Downloads and imports are checked against the catalog's SHA-256s,
+and switching model re-embeds in the background while searches keep the old vectors (see
+[docs/ANDROID.md](docs/ANDROID.md) §4 and §6).
 
-The library doesn't download models: ship or fetch these files in your app.
-
-A phone searches with its tier's model, so a desktop-built index needs vectors from that model.
-One DB can carry both:
+A phone searches with the model the user chose, so a desktop-built index needs vectors from that
+model. One DB can carry both:
 
 ```bash
-rag index --db books.db --file book.pdf                     # mxbai through Ollama (large tier)
+rag index --db books.db --file book.pdf --embed-model embeddinggemma   # through Ollama
 rag embed --db books.db --book 1 --embed-model nomic-embed-text \
-    --onnx-dir models/nomic-embed-text-v1.5 --add          # nomic int8 through ONNX (small tier)
+    --onnx-dir models/nomic-embed-text-v1.5 --add                      # nomic int8 through ONNX
 ```
 
-The small-tier vectors are built with the same ONNX file the phone uses, because nomic's int8
-build doesn't match Ollama's closely enough to share vectors (SPEC.md §15.9). On Apple silicon,
-`--onnx-dir` needs an arm64 JDK. Books without the phone's model are searched by keywords.
+The nomic vectors are built with the same ONNX files the phone uses. A build with a variant name
+(`@onnx-int8`) is built with `--onnx-dir`, because its ONNX vectors differ from Ollama's and are
+never mixed with them. On Apple silicon, `--onnx-dir` needs an arm64 JDK. Books without the phone's
+model are searched by keywords.
 
 All functions are `suspend` and run on `Dispatchers.IO`. Cancelling `index` or `embed` stops
 between embedding batches, and `embed(bookId)` resumes later. To keep memory down, index
@@ -490,3 +496,13 @@ module should merge service files: `packaging.resources.merges += "META-INF/serv
   the small tier stays under 400 MB while indexing (SPEC.md §15).
 - **Done (Phase 8):** EPUB input (EPUB 2 and 3, DRM-free), with chapters from the EPUB's own
   table of contents and citations by printed page where the EPUB has a page list (SPEC.md §16).
+- **Done (Phase 9):** documents (papers, contracts) and source code as their own kinds of
+  document, each with its structure (SPEC.md §18).
+- **Done (Phase 10):** language support: a language per document, a model policy and provider,
+  Spanish keyword search (SPEC.md §19).
+- **Done (Phase 11):** evaluation sets in Spanish and across languages; `embeddinggemma` became the
+  default desktop model (SPEC.md §19.4).
+- **Done (Phase 12):** models in the app: a model catalog, downloads and imports checked by SHA-256,
+  a first-run choice, the SentencePiece tokenizer plugin, `embeddinggemma` on phones, and switching
+  models in the background (SPEC.md §20).
+- **Next:** the search rework (query rewriting, re-ranking), tuned on the chosen models.

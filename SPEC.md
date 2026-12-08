@@ -1496,29 +1496,290 @@ changes.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.
 
-### 19.5 Where things stand and what's next (2026-12-01)
-- **Done:** Phase 10 (language support) and Phase 11 (evaluation sets, model choice), plus the model-file guard
-  (`checkRepositoryFiles`, `.gitignore`). Last commit c3998ae on `feature/code`; everything from b449766 on is
-  unpushed (the owner pushes).
-- **Models now:** desktop default `embeddinggemma` (all languages; floors and subject threshold measured for it);
-  phones still `mxbai-embed-large` / `nomic-embed-text` ONNX, so libraries for phones are built with
-  `--embed-model mxbai-embed-large`. Rankings and licenses: the full-evaluation tables in §19.4.
+### 19.5 Where things stand and what's next (2026-12-08)
+- **Done:** Phases 10 and 11 (languages, evaluation sets, model choice), the model-file guard, and Phase 12 steps 0–7
+  (models in the app: catalog, downloads and imports, SentencePiece tokenizers, embeddinggemma on phones, first-run
+  choice, switching models in the background; §20). Work is on branch `feature/models` (pushed; `main` is at
+  70d34c9). The owner commits and pushes.
+- **Models now:** desktop default `embeddinggemma` through Ollama. Phones: the model the user chooses at first run
+  from the catalog (`DefaultCatalog`): Apache downloads `snowflake-arctic-embed2@onnx-int8` (multilingual, large
+  phones), `nomic-embed-text@onnx-int8`, `mxbai-embed-large`; embeddinggemma imported from files the user gets.
 - **Rules:** models are downloaded by their users from their source, never shipped in the repository, releases or
-  CI artifacts (§19.4). The project targets devices and private networks, not a hosted service.
-- **Next: Phase 12, models in the app** (design in §19.4, "Choosing models in the app"). Write its plan first, then:
-  1. the model catalog in `core` (name, sizes, dimensions, prefixes, languages, measured scores, license, whether
-     acceptance is required, source per platform), with `ModelPolicy` reading from it;
-  2. libraries name the models they need (open → offer the download, or the `ollama pull` on the desktop);
-  3. the first-run choice (recommendation by memory and document languages, license acceptance, an Apache
-     alternative one tap away, offline fallback);
-  4. the `embeddinggemma` port to phones (ONNX export or an existing conversion, SentencePiece tokenizer, parity
-     against Ollama, measurements on both devices), downloaded from its source, never bundled;
-  5. switching models in the background (`embed --add`), searching with the old vectors until the new set is ready.
-- **Open decision for the Phase 12 plan:** the phone app's out-of-the-box recommendation: `embeddinggemma` (best
-  scores, Gemma terms to accept) or an Apache model (`snowflake-arctic-embed2` best overall, `qwen3-embedding` best on
-  Spanish at full dimension), with the other one tap away.
-- **After Phase 12:** the search rework (query rewriting, re-ranking), tuned on the chosen models.
-- **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates small parts to the local Qwen
-  through the Mac queue (scripts and task lists in `.qwen-runs/`, local only; `.qwen-runs/HANDOFF.md` has the
-  operational details: queue keys, scripts, test variables, devices).
+  CI artifacts (§19.4). Library tasks take absolute paths and no Android `Context`; Android pieces are thin bridges
+  and runners (§20.1). The project targets devices and private networks, not a hosted service.
+- **Next:** Phase 12 step 8 (docs, release gate on both phones, including the picker import by hand), then the
+  search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates parts to the local Qwen
+  (Qwen4-35B-A3B since 2026-12-08, §20.13; more of the work, docs included) through the Mac queue; each run in a
+  clone with no history. Scripts and task lists in `.qwen-runs/` (local only); `.qwen-runs/HANDOFF.md` has the
+  operational details.
 
+## 20. Models in the app (Phase 12, started 2026-12-01)
+
+### 20.1 Decisions
+- **The catalog is data in `core`** (`ModelCatalog`, `CatalogModel`): per model its name, prefixes, dimensions, sizes,
+  languages, measured scores (§19.4), license and sources per platform. The code that reads it knows no particular model,
+  and an app may pass its own catalog. Plain Kotlin, so it can move to multiplatform common code.
+- **Sources** are `Ollama(name)` or `Files(repository, revision, files)` with each file's size and SHA-256 at a pinned
+  revision, so downloaded and imported files are checked against the exact bytes parity was measured on. A source is
+  either downloaded by the app or supplied by the user (a page to get it from, then the app is pointed at the files).
+- **The app downloads only Apache or MIT models.** embeddinggemma is offered as "get it yourself": a link to the page of
+  the ONNX build the catalog pins (which links to Gemma's terms), then the user picks the folder and the app checks the
+  files. The project never fetches or passes on Gemma's files. On the desktop the user runs `ollama pull` as before.
+- **Model handling is library code and model-agnostic; anything specific to a family is a plugin module** a project adds
+  only if it needs it: `model-files` (downloads and imports, files and hashes only) and `tokenizer-sentencepiece`
+  (Unigram for the XLM-R family, BPE with byte fallback for Gemma), beside `embed-onnx` (the ONNX embedder, the
+  `Tokenizer` interface, WordPiece).
+- **Parity rule unchanged (§15.8):** an ONNX build keeps the Ollama name only at average cosine ≥ 0.99 at 512 dimensions;
+  otherwise it gets a variant name and phone libraries for it are built on the desktop with `--onnx-dir`.
+- **Libraries name their models** from the per-book model records that exist already (`LibraryModels`); a missing model
+  is reported with the `ollama pull` to run or the model to get, instead of a bare mismatch.
+- **Switching** stores nothing about the switch: which vectors a search uses is worked out from each book's vector sets
+  (`ModelSwitch.searchModel`): the chosen model once every book has it complete, the old one until then. Old vectors
+  stay until the app drops them (`droppableModels`, `dropModel`; §20.12). (The plan's schema 10 with `active` and
+  `target` settings was not needed.)
+- **No platform API in the library's tasks:** downloads, imports, indexing and re-embedding are plain functions over
+  absolute paths, reporting progress as a `Flow` or a callback, runnable from any coroutine or a test. Android-only
+  pieces are thin bridges (`PickedFolder` for the system picker) and runners (a foreground worker in the sample).
+
+### 20.2 Steps
+0. Sources, sizes, tokenizers, parity (done, §20.3). 1. Catalog in `core`; `ModelPolicy` reads from it. 2. Libraries
+name their models (`LibraryModels`, `rag models`, hints). 3. `model-files`: download and import, checked by SHA-256.
+4. `tokenizer-sentencepiece`. 5. The multilingual models on phones (ONNX wiring, parity, device measurements).
+6. First-run choice in the sample app. 7. Switching in the background. 8. Docs and the release gate.
+
+### 20.3 Step 0: sources and parity (2026-12-01)
+ONNX int8 builds against Ollama (Python onnxruntime 1.19.2 on the M2 Max, batch 1; 50 *Art of War* paragraphs and every
+Spanish and English evaluation query; average cosine at 512 dims, minimum in brackets). Every file's SHA-256 matched its
+pinned revision. Per-text times are desktop CPU, for comparison only; phone figures come in step 5.
+
+| Model | ONNX source (revision) | int8 files | License | Tokenizer | Parity @512 | ms/text |
+| --- | --- | --- | --- | --- | --- | --- |
+| embeddinggemma | onnx-community/embeddinggemma-300m-ONNX (5090578) | 309 MB (+ 20 MB tokenizer.json) | Gemma ToU, not gated | SentencePiece BPE | **0.992** (0.978): passes | 87 |
+| snowflake-arctic-embed2 | Snowflake/snowflake-arctic-embed-l-v2.0 (ac6544c) | 570 MB (+ 17 MB) | Apache 2.0 | XLM-R SentencePiece Unigram | 0.980 (0.973): variant | 105 |
+| qwen3-embedding 0.6B | onnx-community/Qwen3-Embedding-0.6B-ONNX (c25a394) | 614 MB (+ 11 MB) | Apache 2.0 | byte-level BPE | 0.81 (0.64) | 210 |
+| multilingual-e5-small | Xenova/multilingual-e5-small (761b726) | 118 MB (+ 17 MB) | MIT | XLM-R Unigram | no Ollama build | 9 |
+
+Also found: Google's own repository (google/embeddinggemma-300m) is gated; bge-m3 has an int8 ONNX only from a third
+party (Xenova, 568 MB); granite-278m's own ONNX is fp32 only (1.1 GB). The Qwen3 export is a decoder with a key/value
+cache, so it needs empty cache inputs and last-token pooling; its low cosine is probably a missing end-of-text token.
+
+multilingual-e5-small (118M parameters) was scored as a small-tier candidate through a local ONNX stand-in for Ollama
+(`RAG_EVAL_URL`), at its full 384 dimensions, hybrid recall@5: hp6-es 0.20, cross-es-en 0.30, cross-en-es 0.10,
+*Compose* 0.53, papers 0.90, contracts 0.90, code 0.85, *Art of War* 0.60. On Spanish it is below keyword search alone
+(0.50), so it is not used.
+
+**Decided from step 0:**
+- Phone catalog entries: `embeddinggemma` (stored under its Ollama name; user-supplied) and
+  `snowflake-arctic-embed2@onnx-int8` (downloaded from Snowflake's repository).
+- Large tier: the Apache default is snowflake-arctic-embed2; embeddinggemma is the better-scoring option the user imports.
+- Small tier: no Apache multilingual model with usable Spanish fits, so it keeps nomic, with embeddinggemma as the
+  multilingual option the user imports (memory checked in step 5).
+- Qwen3 is dropped from the phone candidates (third tokenizer type, largest and slowest, parity unresolved);
+  `tokenizer-sentencepiece` covers BPE (Gemma) and Unigram (XLM-R).
+
+### 20.4 Step 1: the catalog (built 2026-12-01)
+`rag.catalog` in `core` (not `models`: the repository guard refuses any path with a `models/` segment): `CatalogModel` (an `EmbeddingModel`, full dimensions, multilingual or not, license, scores at
+512 and full dimensions, sources), `OllamaSource`, `FilesSource` (stored name, repository, pinned revision, files with
+size and SHA-256, model and tokenizer file, tokenizer kind, pooling, delivery, measured parity, least device memory),
+`ModelLicense` (whether the app may download), `EvalScores` (averages rounded to 6 decimals, so equal sets tie exactly).
+`DefaultCatalog` holds the eight measured models, their scores from `.qwen-runs/eval/full.tsv`, and four phone builds:
+mxbai and nomic (as before), `snowflake-arctic-embed2@onnx-int8` and the user-supplied `embeddinggemma`.
+`ModelCatalog` finds a model by stored or typed name (an exact stored name first, then the name cut at `@` and at an
+Ollama tag), lists builds, and ranks models for a set of languages (multilingual average when any language is not
+English, code or undetermined, else the English average; ties by overall average, then name). `Recommender` offers a
+device the downloadable build to use, the other downloadable ones, and better user-supplied ones, from each build's
+least device memory, the device's low-RAM flag and the documents' languages; it knows no model by name. `OnnxModels`
+builds its phone models from the catalog (unchanged: a test compares them with the previous values), and
+`DefaultModelPolicy.LARGE_TIER_MIN_BYTES` is the catalog's `LARGE_DEVICE_BYTES`. Android goldens identical.
+
+### 20.5 Step 2: libraries name their models (built 2026-12-01)
+`LibraryModels.needed` turns the per-book model records into one `NeededModel` per stored name (its catalog entry, the
+books that use it, whether all their vectors are complete, whether this device has it) and `LibraryModels.hint` says
+how to get a missing one, from the catalog only: on the desktop `Run: ollama pull <name>`, or `pass --onnx-dir with the
+files of <page>` for an ONNX variant; on a phone `Download <model> (<MB> MB)` for a build the app may download,
+`Get <model> from <page> and choose its folder (<license>)` for a user-supplied one, or that the model has no phone
+build (search by keywords, or embed the library with a phone model). `rag models --db` prints it, checking Ollama's
+`/api/tags` (`OllamaEmbedder.pulledModels`) and `--onnx-dir`. On Android, `ModelProvider.has(storedName)` says whether a
+model's files are on the device without loading it, and `RagEngine.modelStatus()` returns the list. A search whose model
+isn't pulled already says `Run: ollama pull <model>`, so that message is unchanged.
+
+### 20.6 Step 3: `model-files` (built 2026-12-01)
+A plain JVM module (`java.net.HttpURLConnection`, `java.io`), used by the desktop and by `:android` as is. Knows files
+and hashes, no model. `ModelDownloader.download(build, dir)` fetches each file of a catalog build from its pinned URL
+into `<file>.part`, resumes a part with a `Range` request (starting over when the server sends the whole file), refuses a
+body longer than the catalog's size, keeps a short or broken part for the next call, deletes a part whose SHA-256
+differs, and renames a checked part into place; a file already in place is hashed and kept. It reports progress per
+64 KiB chunk and can be cancelled between chunks. `ModelImport` takes a user-supplied build from a folder the user picked,
+in the repository's layout or saved flat by a browser (when the file name is unique in the build), lists what is
+missing or wrong (size, then SHA-256), and copies nothing unless everything is right. `ModelDirs.dirOf(root, build)` is
+`<root>/<repository name>` (the layout the provider already reads) and `present` checks sizes without hashing.
+Measured on the Pixel 8a over Wi-Fi: nomic (137.5 MB) downloaded in 33.6 s including a cancel at 5 MB and a resume.
+The library asks for no permission; an app that downloads declares `INTERNET`.
+
+### 20.7 Step 4: `tokenizer-sentencepiece` (built 2026-12-01)
+A plugin module (pure Kotlin, JVM and Android) that runs a model's tokenizer.json as Hugging Face's `tokenizers` does,
+behind the new `Tokenizer` interface of `embed-onnx` (which `WordPieceTokenizer` implements and `OnnxEmbedder` takes).
+`TokenizerJson` reads exactly the two pipelines of the catalog's builds and refuses anything else by name:
+- Unigram (XLM-R: snowflake-arctic-embed2, bge-m3, granite): SentencePiece's precompiled normalization map (a
+  darts-clone trie read like the `spm_precompiled` crate, grapheme by grapheme), runs of spaces collapsed, Metaspace
+  (`▁` for spaces, prepended when missing, a word at each `▁`), Viterbi over the pieces' scores with unknown code points
+  fused.
+- BPE (Gemma): spaces become `▁`, the segment is one word, merges by rank with a priority queue, byte fallback
+  (`<0xNN>`).
+Both split the raw text on added tokens first (leftmost-longest; Gemma has 6,415, runs of newlines and tabs among them;
+XLM-R's `<mask>` takes the whitespace before it), and wrap the ids in the template's special tokens, truncated to the
+tokenizer's length (512 for XLM-R, 2048 by default). Checked against `tokenizers` 0.22.2 on 188 texts (accents, emoji,
+CJK, ligatures, full-width forms, whitespace runs, literal special tokens, 80 *Art of War* paragraphs, 42 chunks of this
+project's code): the same ids for both, and the same normalized text for the map. The tests read the real files from
+`RAG_TOKENIZERS_DIR`; only ids are in the repository. On the M2 Max a tokenizer loads in 0.3–0.7 s. Phone memory for
+loading Gemma's 20 MB tokenizer.json is measured in step 5.
+
+### 20.8 Step 5: the multilingual models on phones (built 2026-12-01)
+**Wiring.** `OnnxModel` carries its tokenizer kind and extra files (`OnnxModel.files`), and opens its tokenizer through
+`OnnxTokenizers`, a registry: WordPiece is built in, and the plugin's `SentencePiece.install()` adds Unigram and BPE, so
+`embed-onnx` depends on no tokenizer module (the CLI installs it at startup; an app does once). `Pooling.SENTENCE_EMBEDDING`
+reads embeddinggemma's own output (mean pooling and two dense layers inside the export). `OnnxModels.ALL` has the four
+catalog builds; the provider and `rag models` check every file of a build. `DefaultModelPolicy` still picks mxbai and
+nomic: the first-run choice (step 6) sets the model instead of a new default.
+
+**The embedding table.** On the phones embeddinggemma first used about 1.45 GB and the Pixel 8a needed 3.5 s per
+paragraph: its int8 export dequantizes the whole embedding table (262,144 × 768, 805 MB as floats) before the `Gather`
+that picks a text's rows, on every call. ONNX Runtime's optimization levels change nothing. With one scale and zero
+point for the table, dequantizing after the lookup gives identical numbers, so `GatherFirst` rewrites that pattern
+(per-tensor `DequantizeLinear` of an initializer used only as a `Gather`'s data) in the graph, through a minimal
+protobuf reader and writer (`Proto`; no protobuf library). It is applied to builds whose weights live in extra files
+(their graph is small): on first open the provider writes `<model>.gather-first.onnx` beside the user's files (or a
+`.plain` marker when there's nothing to rewrite) and never changes the downloaded files. Snowflake has no such pattern;
+its ~1.1 GB is the 570 MB file with weights inside, loaded (prepacking off doesn't help), so it stays large-tier.
+
+**Phones** (int8, 512-dim parity against Ollama's vectors for 20 *Art of War* paragraphs and 15 evaluation queries, one
+model per process; PSS after embedding, peak RSS):
+
+| Phone | Model | Tokenizer load | Open | Per paragraph | PSS | Peak | Cosine to Ollama |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pixel 8a (7.4 GiB) | embeddinggemma, before the rewrite | 5.9 s (+91 MB heap) | 27.2 s | 3,547 ms | 1,456 MB | 1,417 MB | 0.9912 |
+| Pixel 8a | embeddinggemma | 5.6 s | 13.6 s | 421 ms | 499 MB | 571 MB | 0.9912 |
+| Pixel 8a | snowflake-arctic-embed2@onnx-int8 | 2.2 s (+22 MB) | 4.3 s | 281 ms | 783 MB | 1,106 MB | 0.9784 |
+| Lenovo TB321FU (11 GiB) | embeddinggemma, before the rewrite | 2.7 s | 4.0 s | 321 ms | 1,462 MB | 1,556 MB | 0.9912 |
+| Lenovo TB321FU | embeddinggemma | 2.8 s | 4.4 s | 306 ms | 527 MB | 606 MB | 0.9912 |
+| Lenovo TB321FU | snowflake-arctic-embed2@onnx-int8 | 1.1 s | 2.0 s | 205 ms | 1,078 MB | 1,175 MB | 0.9784 |
+
+**Desktop, through this project's tokenizer and ONNX Runtime** (`SentencePieceParityTest`; the multilingual sets with
+`RAG_EVAL_ONNX`, full dimension, hybrid recall@5, Ollama's row in brackets): embeddinggemma parity 0.9918 (minimum 0.978),
+hp6-es 0.70 (0.70), es→en 0.70 (0.70), en→es 0.80 (0.80), *Compose* 0.80 (0.825, one question of 40); both books embedded
+in 630 s on the M2 Max CPU. snowflake-arctic-embed2@onnx-int8 parity 0.9791 (minimum 0.971), hp6-es 0.65 (0.55), es→en
+0.60 (0.70), en→es 0.70 (0.80), *Compose* 0.73 (0.75); its own vectors, as its variant name says.
+
+**So:** embeddinggemma, once the user has imported it, fits phones well below the large tier (about 0.5–0.6 GB);
+snowflake stays large-tier only. Loading Gemma's 20 MB tokenizer.json takes 2.8–5.6 s and 91 MB of heap: acceptable
+once per process; a compact cache is possible later.
+
+### 20.9 Step 6: the first-run choice (built 2026-12-03)
+`FirstRun.offer` (core) turns the `Recommender`'s result into the screen's options: the downloadable builds
+(`Download`, online only), the user-supplied ones (`Import`, online or not), builds already on the device
+(`UseInstalled`), and keyword search only, last. An installed build that covers the documents' languages moves ahead of
+a download that isn't installed. On Android, `ModelChoice` keeps the choice (a stored name, keyword search only, or none
+yet) in the app's preferences, and `ChosenModelPolicy` makes the chosen build the model for every tier, language and
+search, keeping the base policy's memory limits. The sample app shows the offer at the top until a choice is made
+(recommended first; each option with its size, languages and license, and for an import its page), downloads in a
+`ModelDownloadWorker` (WorkManager, needs a network, resumes and checks SHA-256), imports through the system folder
+picker (the files are copied in, then checked by `ModelImport`), and can choose again. It declares `INTERNET` and
+`ACCESS_NETWORK_STATE`, and depends on `tokenizer-sentencepiece` (installed in `RagLibrary`). Scripts drive it with
+`--es model offer|download:<name>|import:<name>:<folder>|use:<name>|keywords|reset`.
+
+Scripted on the Pixel 8a (release build): the offer for a fresh install (`download snowflake-arctic-embed2@onnx-int8`,
+then `import embeddinggemma`, `download nomic`, `download mxbai`, keywords); embeddinggemma imported from its three files
+saved flat; *The Art of War* indexed with it, and the Spanish question "¿qué dice sobre engañar al enemigo?" finds
+*Laying Plans* in the English book; after choosing again, the installed embeddinggemma is offered first; snowflake
+(587 MB) downloaded from Snowflake's repository in 38 s, checked and chosen. Open: indexing in the app with
+embeddinggemma ran far slower than the device test (469 ms per paragraph on the same phone, same day); most likely the
+`IndexWorker` passing the 10-minute limit of background work. Long embedding moves to a foreground worker in step 7.
+
+
+### 20.10 Step 7: switching models in the background, long jobs (built 2026-12-04)
+Tasks are plain suspend functions with no Android types: they run from any coroutine or a test, and a runner only
+launches them and keeps their result. WorkManager is that runner only where a task must outlive the screen.
+
+- `Indexer.embed(limit)` embeds at most `limit` groups and returns `partial` without finishing the book; called again,
+  it goes on where it stopped (EmbedLimitTest).
+- `ModelSwitch.searchModel` (core) picks the model searches use while a library is re-embedded: the chosen model once
+  every book with vectors has it complete; until then the available model with the most complete books, if it covers
+  more than the chosen one. So searches keep the old vectors during a switch and never mix two models.
+- `LibraryTasks.embedAll` (core) embeds every book that needs it, in id order; a failure is recorded for its book and
+  the rest go on; cancellation stops it.
+- `RagEngine` embeds in chunks of `EMBED_CHUNK` (32) paragraphs, holding the lock for one chunk at a time, so a search
+  waits for one chunk at most; `index()` holds it only to read and store the book. `embedLibrary` re-embeds the library
+  with the chosen model; `searchModelFor` says which model searches use now.
+- The sample: `LibraryJobs` (index the books folder, re-embed the library, download a model) are plain functions over
+  `RagEngine` and files; `Jobs` names them; `JobWorker` runs one by name in the foreground (`dataSync`, a notification
+  with progress) in one queue, and keeps its one-line result. If Android refuses a foreground service (an app in the
+  background, Android 12+), the job runs as ordinary work; stopped after 10 minutes, it runs again later and resumes.
+  Choosing, importing or downloading a model queues `embed-library`. `IndexWorker` and `ModelDownloadWorker` are gone.
+
+Pixel 8a, embeddinggemma:
+- ModelSwitchDeviceTest: a library embedded with snowflake-arctic-embed2 (two documents, 80 paragraphs and more)
+  re-embedded with embeddinggemma in 53 s while searching: 3 searches with snowflake, then embeddinggemma, never back;
+  chunks took up to 16 s, a search waited at most 11.5 s (median 7 s).
+- Through JobWorker, with the app in the background: book 1 of 5 (*hp6-es.pdf*, 5,710 paragraphs) embedded for 20 minutes in
+  one process, past the 10-minute limit that stopped `IndexWorker`; 476 ms per paragraph over paragraphs 64–1,056,
+  and 517 ms per paragraph over the same paragraphs with `RagEngine.index` called directly (EngineIndexSpeedDeviceTest, `ragStopAfter`): the runner costs nothing. The old 568 ms on *The Art of War* was the engine too; the app was slow only because `IndexWorker` was stopped at 10 minutes.
+- Open: a search can wait a whole chunk (7–16 s with embeddinggemma). Smaller chunks, or letting a waiting search go
+  first, would shorten it.
+
+### 20.11 Step 3c, redone: no platform API in downloads and imports (2026-12-08)
+Owner's rule: operations never need a `Context`; they work on absolute paths, and Android is reached through thin
+bridges over the OS's abstractions (content providers) only where needed. Downloads progress as a pure Kotlin `Flow`.
+- `HttpSource` is a suspend, scoped call (`get(url, from) { response -> }`, `response.read(buffer)`), the shape Ktor
+  needs (it streams a body only inside `execute { }`). `HttpSources.default()` returns `KtorHttpSource` (Ktor 3.6.2, OkHttp
+  engine), internal, so no caller sees Ktor. It follows redirects to other hosts keeping the range, times out connecting
+  (15 s) and reading (60 s), and reports engine failures as `IOException`.
+- `ModelDownloader.download(build, dir)` returns a cold `Flow<DownloadProgress>` without buffering: file work in
+  `withContext(Dispatchers.IO)`, each emit waits for the collector, so a collector that stops after N events leaves exactly
+  those bytes; cancelling the collector stops it and the next collection resumes from the `.part`. `DownloadResult` and
+  the `cancelled` lambda are gone. `sha256Of`, `ModelDirs` and `ModelImport` take paths; `ModelImport.plan` (pure) says which
+  picked file is which.
+- Android: `PickedFolder(contentResolver, treeUri)` lists the picker's tree through `DocumentsContract`, copies the files
+  `plan` matches into the model's folder and runs `ModelImport.check` there. The sample no longer depends on
+  `androidx.documentfile`; its jobs stop by coroutine cancellation.
+- OkHttp 5 needs `compileSdk` 37: `android`, `pdf-pdfbox-android` and the sample compile against 37; `minSdk` and
+  `targetSdk` are unchanged.
+- Pixel 8a: `ModelDownloadDeviceTest` downloaded nomic (137.5 MB) from Hugging Face through Ktor in 32 s, stopped at 5 MB
+  by its collector, resumed, opened. The picker import needs a person at the screen (release gate).
+
+### 20.12 Step 7, the rest: dropping old vectors, resuming after a restart (2026-12-08)
+- `ModelSwitch.droppable(books, needed)` (core, pure): a model's vectors can go when no book needs it and every book that
+  holds it has all its needed models complete. `RagEngine.droppableModels()` and `dropModel(name)` (refuses anything else);
+  the sample's `--es model drop` frees them.
+- `ModelDropAndResumeDeviceTest` (Pixel 8a, snowflake → embeddinggemma, two documents): the re-embed cut after its first
+  chunk and the engine closed; a new engine on the same database had 16 of the first book's 80 paragraphs left and
+  refused to drop snowflake; the second run embedded only those, both books complete, snowflake dropped, searches fine,
+  dropping embeddinggemma refused.
+
+### 20.13 Qwen 4 on Phase 12 parts (2026-12-08)
+Qwen4-35B-A3B (UD-Q4_K_XL, llama.cpp) took over from Qwen3-Coder-30B. Each run in a clone with one commit and no history
+(so Claude's version can't be read), from a contract-only KDoc (no near-code). Retries of parts Claude had written:
+1d `OnnxModels.of` (162 s), `OllamaEmbedder.pulledModels`/`serves` (307 s; catches more than the contract names),
+4f the SentencePiece pipeline (24 min; ids identical to Hugging Face's on 188 texts × 2). New parts: 3c-b the `Flow`
+downloader (690 s, kept: cleaner than Claude's), 7d `droppable` (376 s, kept). 3c-a `KtorHttpSource` timed out after
+30 minutes reading Ktor's sources without writing (the task pointed it at the jars); Claude's version kept. So: 5 of 6 on
+the first run; library-API parts need the exact calls in the task. From now on Qwen gets more of the work, docs included.
+
+
+### 20.14 Step 8: docs and the release gate (2026-12-08)
+Docs: `docs/ANDROID.md` §1, §3, §4, §6, §10, §11 and the README's Android section, `rag models` and roadmap were drafted
+by Qwen 4 from a facts sheet and reviewed against the code (one sentence fixed); SPEC and the handoff by Claude.
+Release gate:
+- `./gradlew check` (all tests, `checkRepositoryFiles`), Android goldens identical, tests locked.
+- Evaluation floors with Ollama: documents, code, EPUB, the real book, multilingual sets (embeddinggemma), all pass;
+  the distractor set needs two more of the owner's books and was skipped. SentencePiece parity: embeddinggemma keeps
+  the Ollama name, snowflake stays a variant.
+- Device tests, all 30 with the opt-in arguments (switching, resume and drop, download through Ktor, multilingual):
+  Pixel 8a OK (239 s), Lenovo TB321FU OK (129 s). `ModelSwapDeviceTest` needs mxbai/nomic files in the test app.
+- First run scripted on a separate install (`-Pgate`, `rag.sample.gate`), both devices: online (offer recommends
+  snowflake; nomic downloaded in 13–20 s; a document indexed; search HYBRID) and offline (offer: import embeddinggemma
+  or keywords, no download; keyword search LEXICAL; embeddinggemma imported from a folder, library re-embedded in
+  13–20 s; search HYBRID). The first search after the import opens the model (24 s on the Pixel 8a).
+- Left for a person: importing embeddinggemma through the system folder picker (`PickedFolder`).
+Scripting notes: a folder made by `adb shell` under `Android/data/<package>` belongs to the shell and the app can't
+read it; let the app create its folders first. A force-stop between commands kills a running job.

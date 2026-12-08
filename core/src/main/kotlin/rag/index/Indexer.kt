@@ -165,8 +165,14 @@ class Indexer(
         embedder: Embedder,
         embedDim: Int = DEFAULT_DIM,
         add: Boolean = false,
+        /**
+         * Embeds at most this many new texts in this call (SPEC §20.1, Phase 12 step 7): the book stays "partial" and the
+         * next call goes on, so a caller can release its lock between calls. Default: all of them.
+         */
+        limit: Int = Int.MAX_VALUE,
         onBatch: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): EmbedResult {
+        require(limit > 0) { "limit must be positive" }
         val book = store.book(bookId) ?: throw IllegalArgumentException("no book with id $bookId")
         require(embedDim <= embedder.dim) { "--embed-dim $embedDim is larger than the model's ${embedder.dim} dimensions" }
         Quantizer.truncate(FloatArray(embedDim), embedDim) // validates the dimension early
@@ -188,7 +194,8 @@ class Indexer(
         val byHash = toEmbed.groupBy { it.hash }
         val text = store.bookText(bookId)
         var embedded = 0
-        byHash.values.chunked(batchSize).forEach { batch ->
+        val groups = byHash.values.toList()
+        groups.take(limit).chunked(batchSize).forEach { batch ->
             val inputs = batch.map { group ->
                 val p = group.first()
                 val body = text.substring(p.start, p.end + 1).let { if (p.isCode) it else it.replace('\n', ' ') }
@@ -200,6 +207,7 @@ class Indexer(
             copied += batch.sumOf { it.size - 1 }
             onBatch(embedded, byHash.size)
         }
+        if (groups.size > limit) return EmbedResult(embedded, copied, "partial")
         store.setEmbedState(bookId, embedder.model, embedDim, "complete")
         finish(bookId, embedder, embedDim)
         return EmbedResult(embedded, copied, "complete")

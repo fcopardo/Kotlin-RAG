@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "rag.pdf"
-    compileSdk = 35
+    compileSdk = 37 // OkHttp 5 (under Ktor's engine, model-files) needs 37; minSdk and targetSdk are unchanged
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")

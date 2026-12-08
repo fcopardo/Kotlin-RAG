@@ -1,13 +1,18 @@
 package rag.sample
 
 import android.content.Context
+import rag.android.ChosenModelPolicy
 import rag.android.DeviceTier
+import rag.android.FixedModelProvider
+import rag.android.ModelChoice
 import rag.android.ModelPolicies
 import rag.android.RagEngine
 import rag.android.RagModels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import rag.embed.OnnxModel
 import rag.index.Indexer
+import rag.sentencepiece.SentencePiece
 import java.io.File
 
 /**
@@ -15,7 +20,7 @@ import java.io.File
  * at a time over a single SQLite connection.
  *
  * Files live in the app's external files dir so they can be pushed with adb while developing:
- * - `models/<repository name>/` holds the tier's model (`onnx/model_quantized.onnx`, `vocab.txt`);
+ * - `models/<repository name>/` holds the models, downloaded or imported at first run (SPEC §20.1);
  * - `books/` holds books to index.
  * The database is private, in `filesDir`.
  */
@@ -26,13 +31,27 @@ object RagLibrary {
     /** This phone's tier: the large model with about 6 GB of RAM or more, the small one below. */
     fun tier(context: Context): DeviceTier = RagModels.tier(RagModels.memory(context))
 
-    fun modelDir(context: Context): File =
-        File(context.getExternalFilesDir(null), "models/${RagModels.model(tier(context)).directoryName}")
+    /** Where models live: `models/<repository name>/` in the app's external files (downloads, imports, adb pushes). */
+    fun modelsRoot(context: Context): File = File(context.getExternalFilesDir(null), "models")
 
-    fun hasModel(context: Context): Boolean {
-        val model = RagModels.model(tier(context))
-        val dir = modelDir(context)
-        return File(dir, model.modelFile).isFile && File(dir, model.vocabFile).isFile
+    /**
+     * The model the engine uses (SPEC §20.1): the one chosen at first run; none for keyword search only; before any
+     * choice, the tier's default as before.
+     */
+    fun model(context: Context): OnnxModel? = when (val c = ModelChoice.get(context)) {
+        is ModelChoice.Choice.Model -> c.build
+        ModelChoice.Choice.KeywordsOnly -> null
+        null -> RagModels.model(tier(context))
+    }
+
+    fun modelDir(context: Context): File? = model(context)?.let { File(modelsRoot(context), it.directoryName) }
+
+    fun hasModel(context: Context): Boolean = model(context)?.let { RagModels.hasFiles(modelsRoot(context), it) } ?: false
+
+    /** Drops the engine after the model choice changed; the next call creates one with the new choice. */
+    fun reset() = synchronized(this) {
+        engine?.close()
+        engine = null
     }
 
     fun booksDir(context: Context): File = File(context.getExternalFilesDir(null), "books").apply { mkdirs() }
@@ -57,11 +76,15 @@ object RagLibrary {
     }
 
     private fun create(context: Context): RagEngine {
-        // The policy picks the model; the provider opens it from models/<name>/ when its files are there, on
-        // first use (so indexing reads each book before the model takes memory). Without the files the app
-        // still works, with keyword search only.
-        val provider = RagModels.provider(context, File(context.getExternalFilesDir(null), "models"))
+        // SentencePiece builds (snowflake-arctic-embed2, embeddinggemma) need the tokenizer plugin (SPEC §20.1).
+        SentencePiece.install()
+        // The policy uses the model chosen at first run; the provider opens it from models/<name>/ when its files are
+        // there, on first use (so indexing reads each book before the model takes memory). Without the files, or
+        // with keyword search chosen, the app still works by keywords.
+        val choice = ModelChoice.get(context)
+        val provider = if (choice == ModelChoice.Choice.KeywordsOnly) FixedModelProvider(null) else RagModels.provider(context, modelsRoot(context))
+        val policy = ChosenModelPolicy((choice as? ModelChoice.Choice.Model)?.build, ModelPolicies.current)
         // Queries are taken to be in the phone's language unless the search says otherwise (SPEC §19.4).
-        return RagEngine(context, File(context.filesDir, "library.db"), ModelPolicies.current, provider, defaultLanguage = java.util.Locale.getDefault().language.takeIf { it.length in 2..3 })
+        return RagEngine(context, File(context.filesDir, "library.db"), policy, provider, defaultLanguage = java.util.Locale.getDefault().language.takeIf { it.length in 2..3 })
     }
 }

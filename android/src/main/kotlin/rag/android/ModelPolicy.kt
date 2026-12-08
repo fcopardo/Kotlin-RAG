@@ -91,7 +91,7 @@ open class DefaultModelPolicy : ModelPolicy {
          * 5 GiB: phones sold as 6 GB report about 5.3–5.6 GiB, since the kernel and firmware keep
          * the rest. Measured: the large model peaks at ≈ 600 MB while indexing (SPEC §15.6).
          */
-        const val LARGE_TIER_MIN_BYTES = 5L * 1024 * 1024 * 1024
+        const val LARGE_TIER_MIN_BYTES = rag.catalog.DefaultCatalog.LARGE_DEVICE_BYTES
     }
 }
 
@@ -111,6 +111,20 @@ class ForcedModelPolicy(
     override fun tier(memory: DeviceMemory): DeviceTier = tier ?: base.tier(memory)
 
     override fun maxLoadedModels(memory: DeviceMemory): Int = maxLoadedModels ?: base.maxLoadedModels(memory)
+}
+
+/**
+ * [base]'s rules, with the model the user chose at first run (SPEC §20.1) for every tier, language and search when
+ * [chosen] is set: the expert, the shared model and the tier's model are all [chosen]. Memory limits and session
+ * options stay [base]'s. With [chosen] null it is [base].
+ */
+class ChosenModelPolicy(
+    val chosen: OnnxModel?,
+    private val base: ModelPolicy = DefaultModelPolicy(),
+) : ModelPolicy by base {
+    override fun model(tier: DeviceTier): OnnxModel = chosen ?: base.model(tier)
+    override fun expert(language: String, tier: DeviceTier): OnnxModel? = chosen ?: base.expert(language, tier)
+    override fun shared(tier: DeviceTier): OnnxModel? = chosen ?: base.shared(tier)
 }
 
 /**

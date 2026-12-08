@@ -6,8 +6,11 @@ import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.LongBuffer
 
-/** How token vectors become one text vector. mxbai-embed-large uses CLS; nomic-embed-text uses mean. */
-enum class Pooling { CLS, MEAN }
+/**
+ * How token vectors become one text vector. mxbai-embed-large and snowflake-arctic-embed2 use CLS; nomic-embed-text uses
+ * mean; embeddinggemma's export computes its own (mean pooling and two dense layers) as the `sentence_embedding` output.
+ */
+enum class Pooling { CLS, MEAN, SENTENCE_EMBEDDING }
 
 /**
  * [Embedder] that runs an ONNX model in-process with ONNX Runtime (SPEC §15.2): the path to
@@ -19,7 +22,7 @@ enum class Pooling { CLS, MEAN }
  */
 class OnnxEmbedder(
     modelFile: File,
-    private val tokenizer: WordPieceTokenizer,
+    private val tokenizer: Tokenizer,
     private val config: EmbeddingModel,
     override val model: String,
     private val pooling: Pooling = Pooling.CLS,
@@ -64,11 +67,17 @@ class OnnxEmbedder(
         }
         try {
             session.run(inputs).use { result ->
+                if (pooling == Pooling.SENTENCE_EMBEDDING) {
+                    val output = result.get(SENTENCE_EMBEDDING).orElseThrow { IllegalStateException("the model has no $SENTENCE_EMBEDDING output") }
+                    @Suppress("UNCHECKED_CAST")
+                    return (output.value as Array<FloatArray>).map { Vectors.l2Normalize(it) }
+                }
                 @Suppress("UNCHECKED_CAST")
                 val hidden = result.get(0).value as Array<Array<FloatArray>> // [batch][token][hidden]
                 return hidden.mapIndexed { b, tokens ->
                     val v = when (pooling) {
                         Pooling.CLS -> tokens[0].copyOf()
+                        Pooling.SENTENCE_EMBEDDING -> error("handled above")
                         Pooling.MEAN -> {
                             val n = encodings[b].ids.size
                             FloatArray(tokens[0].size) { d -> (0 until n).sumOf { tokens[it][d].toDouble() }.toFloat() / n }
@@ -84,5 +93,9 @@ class OnnxEmbedder(
 
     override fun close() {
         if (lazySession.isInitialized()) session.close()
+    }
+
+    private companion object {
+        const val SENTENCE_EMBEDDING = "sentence_embedding"
     }
 }
