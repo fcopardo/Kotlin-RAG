@@ -7,6 +7,8 @@ android {
     compileSdk = 37 // the library compiles against 37 (OkHttp 5 under Ktor); targetSdk unchanged
     defaultConfig {
         applicationId = "rag.sample"
+        // `-Pgate`: a second install (rag.sample.gate) for scripted first runs, leaving rag.sample's data alone.
+        if (project.hasProperty("gate")) applicationIdSuffix = ".gate"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

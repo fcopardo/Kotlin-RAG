@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
                     }
                     kindHits.forEach { hit ->
                         resultList.addView(resultView(hit))
-                        log.append("\n").append(citation(hit)).append(" [").append(hit.language).append("]")
+                        log.append("\n").append(citation(hit)).append(" [").append(hit.matchType).append(", ").append(hit.language).append("]")
                     }
                 }
                 Log.i(TAG, log.toString())

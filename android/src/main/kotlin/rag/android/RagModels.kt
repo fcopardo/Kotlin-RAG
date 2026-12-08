@@ -15,9 +15,9 @@ enum class DeviceTier { LARGE, SMALL }
 data class DeviceMemory(val totalBytes: Long, val lowRam: Boolean)
 
 /**
- * Picks the embedding model for a phone, by the rules of [ModelPolicies.current] (SPEC §19.2). The library doesn't download models: the app ships or
- * fetches the files [OnnxModel] names (`modelFile`, `vocabFile` from `repository`) and opens them
- * with [OnnxModel.open].
+ * Picks the embedding model for a phone, by the rules of [ModelPolicies.current] (SPEC §19.2), and opens it from the
+ * files [OnnxModel] names under a models folder. The files get there through `model-files` (downloads and imports
+ * checked against the catalog, SPEC §20) or by hand; see docs/ANDROID.md §4.
  *
  * An index searched on a phone must have vectors from that phone's model; `rag embed --add` puts
  * both models' vectors in one desktop-built DB. Books without them are searched by keywords.

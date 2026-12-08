@@ -1496,32 +1496,23 @@ changes.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.
 
-### 19.5 Where things stand and what's next (2026-12-01)
-- **Done:** Phase 10 (language support) and Phase 11 (evaluation sets, model choice), plus the model-file guard
-  (`checkRepositoryFiles`, `.gitignore`). Last commit c3998ae on `feature/code`; everything from b449766 on is
-  unpushed (the owner pushes).
-- **Models now:** desktop default `embeddinggemma` (all languages; floors and subject threshold measured for it);
-  phones still `mxbai-embed-large` / `nomic-embed-text` ONNX, so libraries for phones are built with
-  `--embed-model mxbai-embed-large`. Rankings and licenses: the full-evaluation tables in §19.4.
+### 19.5 Where things stand and what's next (2026-12-08)
+- **Done:** Phases 10 and 11 (languages, evaluation sets, model choice), the model-file guard, and Phase 12 steps 0–7
+  (models in the app: catalog, downloads and imports, SentencePiece tokenizers, embeddinggemma on phones, first-run
+  choice, switching models in the background; §20). Work is on branch `feature/models` (pushed; `main` is at
+  70d34c9). The owner commits and pushes.
+- **Models now:** desktop default `embeddinggemma` through Ollama. Phones: the model the user chooses at first run
+  from the catalog (`DefaultCatalog`): Apache downloads `snowflake-arctic-embed2@onnx-int8` (multilingual, large
+  phones), `nomic-embed-text@onnx-int8`, `mxbai-embed-large`; embeddinggemma imported from files the user gets.
 - **Rules:** models are downloaded by their users from their source, never shipped in the repository, releases or
-  CI artifacts (§19.4). The project targets devices and private networks, not a hosted service.
-- **Next: Phase 12, models in the app** (design in §19.4, "Choosing models in the app"; plan and progress in §20), then:
-  1. the model catalog in `core` (name, sizes, dimensions, prefixes, languages, measured scores, license, whether
-     acceptance is required, source per platform), with `ModelPolicy` reading from it;
-  2. libraries name the models they need (open → offer the download, or the `ollama pull` on the desktop);
-  3. the first-run choice (recommendation by memory and document languages, license acceptance, an Apache
-     alternative one tap away, offline fallback);
-  4. the `embeddinggemma` port to phones (ONNX export or an existing conversion, SentencePiece tokenizer, parity
-     against Ollama, measurements on both devices), downloaded from its source, never bundled;
-  5. switching models in the background (`embed --add`), searching with the old vectors until the new set is ready.
-- **Open decision for the Phase 12 plan:** the phone app's out-of-the-box recommendation: `embeddinggemma` (best
-  scores, Gemma terms to accept) or an Apache model (`snowflake-arctic-embed2` best overall, `qwen3-embedding` best on
-  Spanish at full dimension), with the other one tap away.
-- **After Phase 12:** the search rework (query rewriting, re-ranking), tuned on the chosen models.
-- **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates small parts to the local Qwen
-  through the Mac queue (scripts and task lists in `.qwen-runs/`, local only; `.qwen-runs/HANDOFF.md` has the
-  operational details: queue keys, scripts, test variables, devices).
-
+  CI artifacts (§19.4). Library tasks take absolute paths and no Android `Context`; Android pieces are thin bridges
+  and runners (§20.1). The project targets devices and private networks, not a hosted service.
+- **Next:** Phase 12 step 8 (docs, release gate on both phones, including the picker import by hand), then the
+  search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates parts to the local Qwen
+  (Qwen4-35B-A3B since 2026-12-08, §20.13; more of the work, docs included) through the Mac queue; each run in a
+  clone with no history. Scripts and task lists in `.qwen-runs/` (local only); `.qwen-runs/HANDOFF.md` has the
+  operational details.
 
 ## 20. Models in the app (Phase 12, started 2026-12-01)
 
@@ -1543,8 +1534,13 @@ changes.
   otherwise it gets a variant name and phone libraries for it are built on the desktop with `--onnx-dir`.
 - **Libraries name their models** from the per-book model records that exist already (`LibraryModels`); a missing model
   is reported with the `ollama pull` to run or the model to get, instead of a bare mismatch.
-- **Switching** keeps `active` and `target` model settings in the library (schema 10); searches use `active` until every
-  book has a complete `target` set.
+- **Switching** stores nothing about the switch: which vectors a search uses is worked out from each book's vector sets
+  (`ModelSwitch.searchModel`): the chosen model once every book has it complete, the old one until then. Old vectors
+  stay until the app drops them (`droppableModels`, `dropModel`; §20.12). (The plan's schema 10 with `active` and
+  `target` settings was not needed.)
+- **No platform API in the library's tasks:** downloads, imports, indexing and re-embedding are plain functions over
+  absolute paths, reporting progress as a `Flow` or a callback, runnable from any coroutine or a test. Android-only
+  pieces are thin bridges (`PickedFolder` for the system picker) and runners (a foreground worker in the sample).
 
 ### 20.2 Steps
 0. Sources, sizes, tokenizers, parity (done, §20.3). 1. Catalog in `core`; `ModelPolicy` reads from it. 2. Libraries
@@ -1730,3 +1726,60 @@ Pixel 8a, embeddinggemma:
   and 517 ms per paragraph over the same paragraphs with `RagEngine.index` called directly (EngineIndexSpeedDeviceTest, `ragStopAfter`): the runner costs nothing. The old 568 ms on *The Art of War* was the engine too; the app was slow only because `IndexWorker` was stopped at 10 minutes.
 - Open: a search can wait a whole chunk (7–16 s with embeddinggemma). Smaller chunks, or letting a waiting search go
   first, would shorten it.
+
+### 20.11 Step 3c, redone: no platform API in downloads and imports (2026-12-08)
+Owner's rule: operations never need a `Context`; they work on absolute paths, and Android is reached through thin
+bridges over the OS's abstractions (content providers) only where needed. Downloads progress as a pure Kotlin `Flow`.
+- `HttpSource` is a suspend, scoped call (`get(url, from) { response -> }`, `response.read(buffer)`), the shape Ktor
+  needs (it streams a body only inside `execute { }`). `HttpSources.default()` returns `KtorHttpSource` (Ktor 3.6.2, OkHttp
+  engine), internal, so no caller sees Ktor. It follows redirects to other hosts keeping the range, times out connecting
+  (15 s) and reading (60 s), and reports engine failures as `IOException`.
+- `ModelDownloader.download(build, dir)` returns a cold `Flow<DownloadProgress>` without buffering: file work in
+  `withContext(Dispatchers.IO)`, each emit waits for the collector, so a collector that stops after N events leaves exactly
+  those bytes; cancelling the collector stops it and the next collection resumes from the `.part`. `DownloadResult` and
+  the `cancelled` lambda are gone. `sha256Of`, `ModelDirs` and `ModelImport` take paths; `ModelImport.plan` (pure) says which
+  picked file is which.
+- Android: `PickedFolder(contentResolver, treeUri)` lists the picker's tree through `DocumentsContract`, copies the files
+  `plan` matches into the model's folder and runs `ModelImport.check` there. The sample no longer depends on
+  `androidx.documentfile`; its jobs stop by coroutine cancellation.
+- OkHttp 5 needs `compileSdk` 37: `android`, `pdf-pdfbox-android` and the sample compile against 37; `minSdk` and
+  `targetSdk` are unchanged.
+- Pixel 8a: `ModelDownloadDeviceTest` downloaded nomic (137.5 MB) from Hugging Face through Ktor in 32 s, stopped at 5 MB
+  by its collector, resumed, opened. The picker import needs a person at the screen (release gate).
+
+### 20.12 Step 7, the rest: dropping old vectors, resuming after a restart (2026-12-08)
+- `ModelSwitch.droppable(books, needed)` (core, pure): a model's vectors can go when no book needs it and every book that
+  holds it has all its needed models complete. `RagEngine.droppableModels()` and `dropModel(name)` (refuses anything else);
+  the sample's `--es model drop` frees them.
+- `ModelDropAndResumeDeviceTest` (Pixel 8a, snowflake → embeddinggemma, two documents): the re-embed cut after its first
+  chunk and the engine closed; a new engine on the same database had 16 of the first book's 80 paragraphs left and
+  refused to drop snowflake; the second run embedded only those, both books complete, snowflake dropped, searches fine,
+  dropping embeddinggemma refused.
+
+### 20.13 Qwen 4 on Phase 12 parts (2026-12-08)
+Qwen4-35B-A3B (UD-Q4_K_XL, llama.cpp) took over from Qwen3-Coder-30B. Each run in a clone with one commit and no history
+(so Claude's version can't be read), from a contract-only KDoc (no near-code). Retries of parts Claude had written:
+1d `OnnxModels.of` (162 s), `OllamaEmbedder.pulledModels`/`serves` (307 s; catches more than the contract names),
+4f the SentencePiece pipeline (24 min; ids identical to Hugging Face's on 188 texts × 2). New parts: 3c-b the `Flow`
+downloader (690 s, kept: cleaner than Claude's), 7d `droppable` (376 s, kept). 3c-a `KtorHttpSource` timed out after
+30 minutes reading Ktor's sources without writing (the task pointed it at the jars); Claude's version kept. So: 5 of 6 on
+the first run; library-API parts need the exact calls in the task. From now on Qwen gets more of the work, docs included.
+
+
+### 20.14 Step 8: docs and the release gate (2026-12-08)
+Docs: `docs/ANDROID.md` §1, §3, §4, §6, §10, §11 and the README's Android section, `rag models` and roadmap were drafted
+by Qwen 4 from a facts sheet and reviewed against the code (one sentence fixed); SPEC and the handoff by Claude.
+Release gate:
+- `./gradlew check` (all tests, `checkRepositoryFiles`), Android goldens identical, tests locked.
+- Evaluation floors with Ollama: documents, code, EPUB, the real book, multilingual sets (embeddinggemma), all pass;
+  the distractor set needs two more of the owner's books and was skipped. SentencePiece parity: embeddinggemma keeps
+  the Ollama name, snowflake stays a variant.
+- Device tests, all 30 with the opt-in arguments (switching, resume and drop, download through Ktor, multilingual):
+  Pixel 8a OK (239 s), Lenovo TB321FU OK (129 s). `ModelSwapDeviceTest` needs mxbai/nomic files in the test app.
+- First run scripted on a separate install (`-Pgate`, `rag.sample.gate`), both devices: online (offer recommends
+  snowflake; nomic downloaded in 13–20 s; a document indexed; search HYBRID) and offline (offer: import embeddinggemma
+  or keywords, no download; keyword search LEXICAL; embeddinggemma imported from a folder, library re-embedded in
+  13–20 s; search HYBRID). The first search after the import opens the model (24 s on the Pixel 8a).
+- Left for a person: importing embeddinggemma through the system folder picker (`PickedFolder`).
+Scripting notes: a folder made by `adb shell` under `Android/data/<package>` belongs to the shell and the app can't
+read it; let the app create its folders first. A force-stop between commands kills a running job.
