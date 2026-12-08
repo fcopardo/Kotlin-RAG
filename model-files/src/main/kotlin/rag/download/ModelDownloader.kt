@@ -1,8 +1,12 @@
 package rag.download
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import rag.catalog.FilesSource
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /**
@@ -65,7 +69,66 @@ class ModelDownloader(
      * Progress: `fileBytes` = bytes of `f` on disk (`part`'s length after the write, or `f.bytes` when skipped),
      * `doneBytes` = the sizes of the files before this one + `fileBytes`, `totalBytes` = [FilesSource.bytes].
      */
-    fun download(build: FilesSource, dir: String): Flow<DownloadProgress> = TODO("part 3c-b")
+    fun download(build: FilesSource, dir: String): Flow<DownloadProgress> = flow {
+        val total = build.bytes
+        var done = 0L
+        for (f in build.files) {
+            val target = File(dir, f.path)
+            val part = File(dir, f.path + ".part")
+            val inPlace = withContext(Dispatchers.IO) {
+                part.parentFile?.mkdirs()
+                target.isFile && target.length() == f.bytes && sha256(target.path) == f.sha256
+            }
+            if (inPlace) {
+                emit(DownloadProgress(f.path, f.bytes, f.bytes, done + f.bytes, total))
+                done += f.bytes
+                continue
+            }
+            val from = withContext(Dispatchers.IO) {
+                if (target.exists()) target.delete()
+                if (part.isFile && part.length() < f.bytes) part.length() else { part.delete(); 0L }
+            }
+            var bytes = from
+            var overrun = false
+            try {
+                http.get(build.url(f), from) { response ->
+                    val append = when (response.status) {
+                        200 -> { bytes = 0; false } // the server sent the whole file: write part from the start
+                        206 -> true
+                        else -> throw DownloadException("HTTP ${response.status} for ${f.path}")
+                    }
+                    withContext(Dispatchers.IO) { FileOutputStream(part, append) }.use { out ->
+                        val buffer = ByteArray(CHUNK)
+                        while (true) {
+                            val n = response.read(buffer)
+                            if (n < 0) break
+                            if (bytes + n > f.bytes) { overrun = true; break }
+                            bytes += n
+                            withContext(Dispatchers.IO) { out.write(buffer, 0, n) }
+                            emit(DownloadProgress(f.path, bytes, f.bytes, done + bytes, total))
+                        }
+                    }
+                }
+            } catch (e: DownloadException) {
+                throw e
+            } catch (e: IOException) {
+                throw DownloadException("${f.path}: ${e.message}", e)
+            }
+            if (overrun) {
+                withContext(Dispatchers.IO) { part.delete() }
+                throw DownloadException("${f.path}: more than ${f.bytes} bytes")
+            }
+            val length = withContext(Dispatchers.IO) { part.length() }
+            if (length != f.bytes) throw DownloadException("${f.path}: $length of ${f.bytes} bytes")
+            val hashed = withContext(Dispatchers.IO) { sha256(part.path) }
+            if (hashed != f.sha256) {
+                withContext(Dispatchers.IO) { part.delete() }
+                throw DownloadException("${f.path}: SHA-256 does not match the catalog's")
+            }
+            if (!withContext(Dispatchers.IO) { part.renameTo(target) }) throw DownloadException("${f.path}: could not rename the download")
+            done += f.bytes
+        }
+    }
 
     companion object {
         /** Bytes per read: 64 KiB. */
