@@ -45,4 +45,19 @@ object ModelSwitch {
 
         return if (best != null && complete(best) > wantedCount) best else wanted
     }
+
+    /**
+     * The stored names whose vectors can be removed from the library without taking away what any search uses
+     * (SPEC §20.1, Phase 12 step 7d): what an app offers to free once a switch has finished. Pure.
+     *
+     * Rules, with `needed(b)` = the stored names the policy wants for book `b`:
+     * 1. Candidates: every stored name some book of [books] has a [rag.store.BookModel] for, whatever its status.
+     * 2. A candidate `m` is droppable when both hold:
+     *    a. no book of [books] needs it (`m !in needed(b)` for every `b`), and
+     *    b. every book that has `m` has each of its own `needed(b)` models with status `"complete"` (the switch is
+     *       over for that book). Books that don't have `m` don't matter here.
+     * 3. The result is sorted by name, each name once.
+     * [needed] is called at most once per book.
+     */
+    fun droppable(books: List<BookRow>, needed: (BookRow) -> Set<String>): List<String> = TODO("part 7d")
 }

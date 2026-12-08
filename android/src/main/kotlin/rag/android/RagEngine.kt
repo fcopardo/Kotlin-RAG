@@ -247,6 +247,37 @@ class RagEngine(
     }
 
     /**
+     * The stored names whose vectors can be removed now ([ModelSwitch.droppable]): old models whose switch is over for
+     * every book that holds them, and that no book's language needs. What an app offers to free after [embedLibrary].
+     */
+    suspend fun droppableModels(): List<String> = locked { ModelSwitch.droppable(store.books(), ::neededModels) }
+
+    /**
+     * Removes [storedName]'s vectors from every book that has them, and returns how many books that was. Refuses
+     * ([IllegalArgumentException]) a model not in [droppableModels], so a search never loses the vectors it uses.
+     */
+    suspend fun dropModel(storedName: String): Int = locked {
+        val books = store.books()
+        require(storedName in ModelSwitch.droppable(books, ::neededModels)) { "$storedName is still needed by this library" }
+        val holding = books.filter { it.model(storedName) != null }
+        try {
+            holding.forEach { store.clearEmbeddings(it.id, storedName) }
+        } finally {
+            searchers.clear()
+        }
+        holding.size
+    }
+
+    /**
+     * The stored names [book] should have vectors from: its language's models; with none (keyword search, or an
+     * engine given one embedder), the fixed embedder's model. Opens no model.
+     */
+    private fun neededModels(book: BookRow): Set<String> {
+        val routed = provider.indexModels(book.language).map { it.storedName }
+        return if (routed.isNotEmpty()) routed.toSet() else setOfNotNull((provider as? FixedModelProvider)?.embedder()?.model)
+    }
+
+    /**
      * [subject] limits the search to books about it (SPEC §8.5); [kind] to documents of that kind: "book",
      * "paper", "contract" or "code" (SPEC §18.3). Null searches everything.
      */

@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Scripts drive the choice with `--es model …`: `offer` (log it), `download:<stored name>`, `use:<stored name>`,
-     * `import:<stored name>:<folder on the device>`, `keywords`, `reset` (no choice).
+     * `import:<stored name>:<folder on the device>`, `keywords`, `reset` (no choice), `drop` (free old vectors).
      */
     private fun scriptModel(command: String) {
         val parts = command.split(':', limit = 3)
@@ -166,6 +166,13 @@ class MainActivity : ComponentActivity() {
             "use" -> build?.let { act(ModelOption.UseInstalled(it)) }
             "import" -> if (build != null) lifecycleScope.launch { reportImport(build, ModelSetup.importDir(this@MainActivity, build, File(parts[2]))) }
             "offer" -> showModelBox()
+            // Frees the old model's vectors once a switch is over (RagEngine.droppableModels).
+            "drop" -> lifecycleScope.launch {
+                val engine = RagLibrary.engine(this@MainActivity)
+                val names = engine.droppableModels()
+                val books = names.sumOf { engine.dropModel(it) }
+                Log.i(TAG, "Dropped ${names.ifEmpty { listOf("nothing") }.joinToString()} ($books book vector sets)")
+            }
         }
     }
 

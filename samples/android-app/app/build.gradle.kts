@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "rag.sample"
-    compileSdk = 36 // current AndroidX needs 36; the library itself compiles against 35
+    compileSdk = 37 // the library compiles against 37 (OkHttp 5 under Ktor); targetSdk unchanged
     defaultConfig {
         applicationId = "rag.sample"
         minSdk = 26
