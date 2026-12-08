@@ -59,5 +59,20 @@ object ModelSwitch {
      * 3. The result is sorted by name, each name once.
      * [needed] is called at most once per book.
      */
-    fun droppable(books: List<BookRow>, needed: (BookRow) -> Set<String>): List<String> = TODO("part 7d")
+    fun droppable(books: List<BookRow>, needed: (BookRow) -> Set<String>): List<String> {
+        // Rule 1: every stored name some book has, whatever its status; rule 3: sorted, each name once
+        val candidates = books.flatMap { b -> b.models.map { bm -> bm.model } }.distinct().sorted()
+        if (candidates.isEmpty()) return emptyList()
+
+        // Rules 2a and 2b read [needed] once per book, in the order of [books]
+        val wants = books.map { needed(it) }
+
+        return candidates.filter { m ->
+            // Rule 2a: no book of the library needs it
+            wants.none { m in it } && books.withIndex().all { (i, b) ->
+                // Rule 2b: a book that has it has each of its own needed models complete, so its switch is over
+                b.models.none { bm -> bm.model == m } || wants[i].all { n -> b.model(n)?.status == "complete" }
+            }
+        }
+    }
 }
