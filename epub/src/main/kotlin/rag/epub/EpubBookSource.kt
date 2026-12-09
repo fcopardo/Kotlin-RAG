@@ -7,6 +7,7 @@ import rag.RagException
 import rag.ReadOptions
 import rag.StructuredBook
 import rag.extract.ExtractedBook
+import rag.structure.BoilerplateChapters
 import rag.structure.ChapterPlan
 import rag.structure.ChapterStart
 import rag.structure.ChapterStrategy
@@ -66,7 +67,11 @@ class EpubBookSource(private val textBuilder: EpubTextBuilder = EpubTextBuilder(
             headings.size >= 2 -> ChapterPlan(ChapterStrategy.HEADINGS, headings)
             else -> ChapterPlan(ChapterStrategy.FALLBACK, listOf(ChapterStart("Book", 1, 0)))
         }
-        val chapters = Chapters.compute(book, plan.starts)
+        // Boilerplate (SPEC §22): a chapter starting where a document the book types as a title page, imprint, colophon
+        // or copyright page starts; else a boilerplate title at the book's edges.
+        val typedStarts = documents.filter { (_, html) -> BoilerplateChapters.byTypes(EpubPackage.structuralTypes(html)) }
+            .mapNotNull { (path, _) -> built.targets[key(path, null)] }.toSet()
+        val chapters = Chapters.markBoilerplate(Chapters.compute(book, plan.starts), typedStarts)
         val locale = options.locale ?: pkg.language?.let { Locale.forLanguageTag(it) } ?: Locale.ENGLISH
         StructuredBook(
             book, chapters, plan, Segmenter(locale).segment(book, chapters),

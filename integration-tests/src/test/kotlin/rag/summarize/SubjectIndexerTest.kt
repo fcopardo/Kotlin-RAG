@@ -70,4 +70,16 @@ class SubjectIndexerTest {
         assertTrue(hits.isNotEmpty() && hits.all { it.bookId == warId }, hits.map { it.bookId }.toString())
         assertEquals(emptyList(), searcher.search("state", k = 10, mode = Mode.LEXICAL, subject = "gardening"))
     }
+
+    @Test
+    fun `boilerplate chapter titles stay out of the subject prompt (SPEC 22)`(@TempDir tmp: File) {
+        SqliteStore(File(tmp, "subjects.db").path).use { store ->
+            val bookId = Indexer(store).index(File("src/test/resources/epub/sun-tzu_the-art-of-war_lionel-giles.epub")).bookId
+            val summarizer = FakeSummarizer(completion = "Main: Military strategy")
+            SubjectIndexer(store, summarizer).describe(bookId)
+            val prompt = summarizer.prompts.single()
+            for (t in listOf("Titlepage", "Imprint", "Colophon", "Uncopyright")) kotlin.test.assertFalse(t in prompt, t)
+            kotlin.test.assertTrue("Preface by Lionel Giles" in prompt && "Laying Plans" in prompt, prompt)
+        }
+    }
 }

@@ -369,6 +369,7 @@ store-bundled/      SQLite driver for Android (androidx bundled)
 embed-ollama/       embeddings and summaries through Ollama
 embed-onnx/         in-process embeddings (ONNX Runtime) + WordPiece tokenizer
 cli/                the `rag` command
+query-rewrite/      experimental query rewriting with a local model (not adopted, unpublished)
 integration-tests/  end-to-end tests, fixture EPUBs, evaluation sets, Android goldens
 pdf-pdfbox-android/ PDF books on Android (PdfBox-Android; sources generated from pdf-pdfbox)
 android/            the Android library: RagEngine (minSdk 26)
@@ -505,4 +506,11 @@ module should merge service files: `packaging.resources.merges += "META-INF/serv
 - **Done (Phase 12):** models in the app: a model catalog, downloads and imports checked by SHA-256,
   a first-run choice, the SentencePiece tokenizer plugin, `embeddinggemma` on phones, and switching
   models in the background (SPEC.md §20).
-- **Next:** the search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **Done (Phase 13):** the search rework, measured: larger evaluation sets (230 questions) with held-out
+  halves and new floors. Re-ranking, full-dimension vectors and query rewriting were each measured and none
+  paid for itself, so search is unchanged; query rewriting is kept in the experimental `query-rewrite`
+  module (SPEC.md §21).
+- **Done (Phase 14):** boilerplate chapters (title pages, imprints, colophons, copyright pages, the
+  Project Gutenberg license) found from an EPUB's own markup or by title, searched at front-matter
+  weight, left out of summaries, and marked in chapter lists (SPEC.md §22).
+- **Next:** multiplatform groundwork; the other open ideas are in SPEC.md §14.

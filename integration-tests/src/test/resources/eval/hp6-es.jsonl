@@ -19,3 +19,24 @@
 {"id": "p08", "query": "quién consiguió el puesto de guardameta en las pruebas de selección", "expectedPages": [151], "expectedChapter": "Capítulo 11: La mano colaboradora de Hermione", "kind": "paraphrase"}
 {"id": "p09", "query": "materias superadas al elegir estudios avanzados con la jefa de su casa", "expectedPages": [117], "expectedChapter": "Capítulo 9: El Príncipe mestizo", "kind": "paraphrase"}
 {"id": "p10", "query": "adónde viajará el protagonista para honrar la sepultura de sus progenitores fallecidos", "expectedPages": [429], "expectedChapter": "Capítulo 30: La Tumba Blanca", "kind": "paraphrase"}
+// Phase 13 step 1 (2026-12-09): 20 more (k11–k15, p11–p25). Odd numbers are held out (Evaluation.heldOut).
+{"id": "k11", "query": "Cuarto de los Menesteres Malfoy desaparece del mapa", "expectedPages": [305], "kind": "keyword"}
+{"id": "k12", "query": "Accio Horcrux encantamiento convocador en el agua", "expectedPages": [375], "kind": "keyword"}
+{"id": "k13", "query": "medallón con la marca de Slytherin de Hepzibah", "expectedPages": [295], "kind": "keyword"}
+{"id": "k14", "query": "camafeo de Slytherin vendido por diez galeones", "expectedPages": [175], "kind": "keyword"}
+{"id": "k15", "query": "Lupin nunca oyó del Príncipe Mestizo", "expectedPages": [230], "kind": "keyword"}
+{"id": "p11", "query": "¿Cuál es la confesión del responsable mágico sobre el preso evadido al que condenaron sin razón?", "expectedPages": [8], "kind": "paraphrase"}
+{"id": "p12", "query": "¿Cuál es la réplica del espía cuando la seguidora más devota le reprocha no haber aportado nada?", "expectedPages": [20], "kind": "paraphrase"}
+{"id": "p13", "query": "¿Por cuál motivo abandonaron la vivienda legada por el padrino hasta aclarar la propiedad?", "expectedPages": [33], "kind": "paraphrase"}
+{"id": "p14", "query": "¿Según el viejo maestro, de su progenitora proviene cierta parte de la cara del joven?", "expectedPages": [47], "kind": "paraphrase"}
+{"id": "p15", "query": "¿Cuál es la opinión de las muchachas sobre la novia francesa del primogénito?", "expectedPages": [62], "kind": "paraphrase"}
+{"id": "p16", "query": "¿Cuál remedio dan los bromistas a la amiga lastimada por un juguete?", "expectedPages": [80], "kind": "paraphrase"}
+{"id": "p17", "query": "¿Cómo rechaza el protagonista a la alumna que lo invita a dejar a sus compañeros extraños en el expreso?", "expectedPages": [95], "kind": "paraphrase"}
+{"id": "p18", "query": "¿En cuál estado termina el chico tras ser paralizado y oculto con un manto en el ferrocarril?", "expectedPages": [105], "kind": "paraphrase"}
+{"id": "p19", "query": "¿Cuál escena ocurre en la cabaña de la familia arruinada al cruzar el galán jinete?", "expectedPages": [140], "kind": "paraphrase"}
+{"id": "p20", "query": "¿Cuál será la reacción del heredero de la mansión al descubrir a un ladrón vendiendo sus pertenencias?", "expectedPages": [165], "kind": "paraphrase"}
+{"id": "p21", "query": "¿Por cuál razón la estudiante considera justo castigar a su compañero antes del partido?", "expectedPages": [200], "kind": "paraphrase"}
+{"id": "p22", "query": "¿Cómo se conmueve el anciano cuando el alumno le relata su lealtad frente al jefe del ministerio?", "expectedPages": [245], "kind": "paraphrase"}
+{"id": "p23", "query": "¿Por cuál motivo la pintura vigilante impide entrar al estudiante tardío al dormitorio?", "expectedPages": [330], "kind": "paraphrase"}
+{"id": "p24", "query": "¿cómo engañó el traidor a las muchachas que vigilaban su despacho durante el combate?", "expectedPages": [410], "kind": "paraphrase"}
+{"id": "p25", "query": "¿De dónde dedujo la amiga lista el origen del apodo del dueño del manual de brebajes?", "expectedPages": [422], "kind": "paraphrase"}

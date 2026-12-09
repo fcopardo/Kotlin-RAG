@@ -35,6 +35,8 @@ include(
     ":model-files",
     ":tokenizer-sentencepiece",
     ":cli",
+    // Experiments kept out of the libraries (SPEC §21.3).
+    ":query-rewrite",
     ":integration-tests",
     // Android (SPEC §15.2): PDFBox-Android port of :pdf-pdfbox, and the library apps use.
     ":pdf-pdfbox-android",

@@ -19,7 +19,9 @@ class SubjectIndexer(
     fun describe(bookId: Long): List<BookSubject> {
         val book = store.book(bookId) ?: throw IllegalArgumentException("no book with id $bookId")
         summarizer.checkAvailable()
-        val chapters = store.units(bookId, UnitKind.CHAPTER).mapNotNull { it.title }.filter { it != Chapters.FRONT_MATTER }
+        // Boilerplate chapters (SPEC §22) say nothing about the subject.
+        val chapters = store.units(bookId, UnitKind.CHAPTER).filterNot { it.boilerplate }
+            .mapNotNull { it.title }.filter { it != Chapters.FRONT_MATTER }
         val summary = store.summaries(bookId).firstOrNull { it.level == SummaryLevel.BOOK.db }?.text
         val output = summarizer.complete(Subjects.SYSTEM, Subjects.prompt(book.title ?: "Untitled", chapters, summary))
         val subjects = Subjects.parse(output)

@@ -82,7 +82,7 @@ class Searcher(
     private val rrfK: Int = RRF_K,
     /** Whether summaries (SPEC §5.7) take part in search when a book has them. */
     private val includeSummaries: Boolean = true,
-    /** Multiplies the fused score of front-matter paragraphs (chapter 0); 1 turns it off (SPEC §8.3). */
+    /** Multiplies the fused score of front-matter (chapter 0) and boilerplate-chapter paragraphs; 1 turns it off (SPEC §8.3, §22). */
     private val frontMatterWeight: Double = FRONT_MATTER_WEIGHT,
     /** Weight of the summary list in the fusion (SPEC §8.3). */
     private val summaryWeight: Double = SUMMARY_WEIGHT,
@@ -356,12 +356,30 @@ class Searcher(
         return hits
     }
 
-    /** Front matter (copyright, "for sale at", dedications) matches generic questions; lower it. */
+    /**
+     * Front matter (copyright, "for sale at", dedications) and boilerplate chapters (title pages, imprints, colophons,
+     * licenses; SPEC §22) match generic questions; lower them (SPEC §8.3).
+     *
+     * Rules:
+     * 1. If `frontMatterWeight == 1.0`, return [fused] unchanged (the same list object).
+     * 2. A key is lowered when it is a [Key.Paragraph] whose unit (`store.unit(key.id)`) exists and either its
+     *    `chapter` is 0, or its `chapter` is in `store.boilerplateChapters(unit.bookId)`. Summary keys, and paragraphs
+     *    whose unit is missing or has a null chapter, are never lowered.
+     * 3. Call `store.boilerplateChapters` at most once per book within one call of this function (cache it in a local
+     *    map keyed by book id).
+     * 4. A lowered key's score is multiplied by `frontMatterWeight`; other scores are unchanged.
+     * 5. Return the pairs sorted by score, highest first; equal scores keep their order in [fused] (a stable sort,
+     *    such as `sortedByDescending`).
+     */
     private fun downWeightFrontMatter(fused: List<Pair<Key, Double>>): List<Pair<Key, Double>> {
         if (frontMatterWeight == 1.0) return fused
+        val boilerplate = HashMap<Long, Set<Int>>()
         return fused.map { (key, score) ->
-            val front = key is Key.Paragraph && store.unit(key.id)?.chapter == 0
-            key to if (front) score * frontMatterWeight else score
+            val unit = (key as? Key.Paragraph)?.let { store.unit(it.id) }
+            val chapter = unit?.chapter
+            val lowered = unit != null && chapter != null &&
+                (chapter == 0 || chapter in boilerplate.getOrPut(unit.bookId) { store.boilerplateChapters(unit.bookId) })
+            key to if (lowered) score * frontMatterWeight else score
         }.sortedByDescending { it.second }
     }
 

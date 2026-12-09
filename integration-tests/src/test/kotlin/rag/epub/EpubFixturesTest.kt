@@ -53,4 +53,12 @@ class EpubFixturesTest {
         listOf("All warfare is based on deception.", "leave an outlet free", "He burns his boats and breaks his cooking-pots")
             .forEach { assertTrue(it in seText && it in pgText, it) }
     }
+
+    @Test
+    fun `boilerplate chapters - the Standard Ebooks title page, imprint, colophon and uncopyright, the Gutenberg license`() {
+        val seFlagged = BookReader().read(se).chapters.filter { it.boilerplate }.map { it.title }
+        assertEquals(listOf("Titlepage", "Imprint", "Colophon", "Uncopyright"), seFlagged)
+        val pgFlagged = BookReader().read(gutenberg).chapters.filter { it.boilerplate }.map { it.title }
+        assertEquals(listOf("THE FULL PROJECT GUTENBERG™ LICENSE"), pgFlagged)
+    }
 }

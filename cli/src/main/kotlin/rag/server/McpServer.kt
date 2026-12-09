@@ -191,7 +191,8 @@ class McpServer(
             ))
             add(tool(
                 "list_chapters", "List chapters",
-                "List a book's chapters with their numbers and pages, to read one with read_chapter.",
+                "List a book's chapters with their numbers and pages, to read one with read_chapter. " +
+                    "boilerplate: true marks a title page, imprint, colophon, copyright page or license.",
                 schema(listOf("book_id"), "book_id" to prop("integer", "Book id from list_books.")),
             ))
             add(tool(

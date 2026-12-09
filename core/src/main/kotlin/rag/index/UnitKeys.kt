@@ -30,6 +30,8 @@ data class UnitRecord(
     val pageEnd: Int,
     val title: String? = null,
     val isCode: Boolean = false,
+    /** Chapters only (SPEC §22). */
+    val boilerplate: Boolean = false,
 )
 
 /** A unit key split into its parts. [scope] is the chapter number (`c`) or book id (`b`); null for a book key. */
@@ -68,6 +70,7 @@ object UnitKeys {
                 UnitKind.CHAPTER, format(chapterHash, chapterOccurrence, UnitKind.CHAPTER, bookId.toInt()), chapterHash,
                 chapterOccurrence, chapter.number,
                 0, chapter.number, chapter.charStart, chapter.charEnd, chapter.pageStart, chapter.pageEnd, chapter.title,
+                boilerplate = chapter.boilerplate,
             )
 
             // Counts per chapter, separately for each unit type.

@@ -57,6 +57,12 @@ object Evaluation {
         .map { json.decodeFromString<EvalQuestion>(it) }
         .onEach { q -> require(q.expectedPages.isNotEmpty() || !q.expectedAnchor.isNullOrBlank()) { "${q.id}: needs expectedPages or expectedAnchor" } }
 
+    /**
+     * Whether [question] is in the held-out half of its set (SPEC §21): its id ends in an odd number ("q41", "p11").
+     * Settings are tuned on the other half and reported on this one. Ids without a trailing number are tuning.
+     */
+    fun heldOut(question: EvalQuestion): Boolean = question.id.takeLastWhile { it.isDigit() }.toIntOrNull()?.let { it % 2 == 1 } ?: false
+
     /** Whether a hit answers the question: its paragraph is on an expected page, or contains the anchor. */
     fun answers(hit: Hit, question: EvalQuestion): Boolean {
         val onPage = question.expectedPages.any { it in hit.paragraph.pageStart..hit.paragraph.pageEnd }

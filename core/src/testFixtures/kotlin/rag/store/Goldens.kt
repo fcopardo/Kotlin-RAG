@@ -31,7 +31,7 @@ object Goldens {
         store.units(bookId).map { "${it.key} ${it.kind.code} ${it.start} ${it.end} ${it.pageStart} ${it.pageEnd} ${it.title.orEmpty()}" }
 
     fun chapters(store: SqliteStore, bookId: Long): String =
-        store.units(bookId, UnitKind.CHAPTER).joinToString("|") { it.title.orEmpty() }
+        store.units(bookId, UnitKind.CHAPTER).joinToString("|") { it.title.orEmpty() + if (it.boilerplate) " [boilerplate]" else "" }
 
     /** Paragraph keys of the top lexical hits: the part of search that needs no model. */
     fun lexicalKeys(searcher: Searcher, query: String, k: Int = 5): String =

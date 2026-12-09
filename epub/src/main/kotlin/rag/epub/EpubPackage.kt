@@ -148,6 +148,29 @@ class EpubPackage private constructor(
             return toc to pages
         }
 
+        /**
+         * The structural types a content document declares for itself (SPEC §22, D1), e.g. `{"frontmatter",
+         * "titlepage"}` for a Standard Ebooks title page. [rag.structure.BoilerplateChapters.byTypes] decides from them.
+         *
+         * Rules:
+         * 1. Parse [html] with `Jsoup.parse(html, "", Parser.xmlParser())` (XHTML, like the other documents).
+         * 2. Take the first `body` element (`doc.selectFirst("body")`); without one, return an empty set.
+         * 3. The elements read are that body and, when its first element child (`body.children().firstOrNull()`) has the
+         *    tag name `section`, `article` or `div` (compared lowercased), that child too. Nothing deeper.
+         * 4. From each element read, take `attr("epub:type")` and `attr("role")`, split each on runs of whitespace
+         *    (`Regex("\\s+")`), and keep the non-blank tokens exactly as written.
+         * 5. Return all those tokens as a set.
+         */
+        fun structuralTypes(html: String): Set<String> {
+            val doc = Jsoup.parse(html, "", Parser.xmlParser())
+            val body = doc.selectFirst("body") ?: return emptySet()
+            val first: Element? = body.children().firstOrNull()
+            val elements = listOfNotNull(body, first?.takeIf { it.tagName().lowercase() in setOf("section", "article", "div") })
+            return elements.flatMap { e -> (e.attr("epub:type") + " " + e.attr("role")).split(Regex("\\s+")) }
+                .filter { it.isNotBlank() }
+                .toSet()
+        }
+
         private fun xml(text: String): Document = Jsoup.parse(text, "", Parser.xmlParser())
 
         /** Element name without a namespace prefix ("opf:item" → "item"). */

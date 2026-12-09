@@ -127,4 +127,28 @@ class StructureReportTest {
         assertEquals("b.kt", b.where)
         assertEquals(listOf("L1", "L4–L6"), b.units.map { it.where })
     }
+
+    @Test
+    fun `boilerplate sections are marked in text and JSON (SPEC 22)`() {
+        val s = Structure(
+            "book", "B", "book", "chapter", "paragraph", "phrase", null, emptyList(),
+            listOf(
+                StructureSection("Titlepage", "loc 1", emptyList(), boilerplate = true),
+                StructureSection("One", "loc 1-2", emptyList()),
+            ),
+            0, emptyList(),
+        )
+        assertEquals(
+            """
+            |book B (book)
+            |  Titlepage  [loc 1]  (boilerplate)
+            |  One  [loc 1-2]
+            |totals: 2 chapters, 0 paragraphs, 0 phrases, 0 warnings
+            |""".trimMargin(),
+            StructureReport.text(s, depth = 1),
+        )
+        val json = StructureReport.json(s)
+        assertEquals(1, Regex("\"boilerplate\"").findAll(json).count(), "written only when true")
+        assertEquals(s, Json.decodeFromString<Structure>(json))
+    }
 }

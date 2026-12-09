@@ -187,7 +187,7 @@ Built per chapter from the existing paragraphs. No re-parsing.
    - If those summaries are more than 2,500 tokens together, they're first reduced in groups of at most 12 into **group** summaries (at most 150 words each). This repeats until they fit.
    - In *Jetpack Compose internals*, "4. Compose UI" (about 26k tokens, ~18 sections) needs one group level.
    - A chapter with a single section gets its chapter summary straight from the paragraphs; there's no separate section summary.
-4. **Book summary:** at most **250 words**, made from the chapter summaries in order. Front matter is left out unless it is the only chapter.
+4. **Book summary:** at most **250 words**, made from the chapter summaries in order. Front matter and boilerplate chapters (§22) are left out unless nothing else is left.
 
 Every summary records the span of book text it covers (`char_start`–`char_end`) and its pages. That's what makes summary hits citable.
 
@@ -301,6 +301,7 @@ CREATE TABLE unit (
   page_end    INTEGER NOT NULL,
   title       TEXT,                        -- chapters only
   is_code     INTEGER NOT NULL DEFAULT 0,  -- paragraphs only: 1 for a code listing
+  boilerplate INTEGER NOT NULL DEFAULT 0,  -- chapters only: title page, imprint, colophon, copyright page, license (§22)
   -- no text column (offsets into book.text) and no key column (keys are derived, §6.1)
 );
 CREATE INDEX unit_hash   ON unit(hash);          -- master record
@@ -442,7 +443,7 @@ data class ChapterRef(val number: Int, val title: String, val pageStart: Int, va
      - **Why:** when summary hits took passage slots, *Compose* hybrid recall@5 fell from 0.80 to 0.70 (paraphrases 0.56 → 0.33).
      - No single summary weight fixed it: weights that restored recall (≤ 0.7) pushed the chapter and book summaries out of the top 3, and capping at 1 summary hit lost the book summary.
      - Adding them instead keeps passage recall exactly as without summaries (passage scores don't depend on the summary list): 0.80 with summaries, measured.
-   - **Front matter is down-weighted:** a front-matter (chapter 0) paragraph's fused score is multiplied by **0.5**. Copyright pages, "for sale at…" and dedications match generic questions ("what does this book cover") and buried the book summary at #5. With 0.5 it's #2, after the Prelude's chapter summary. Any factor from 0.3 to 0.7 gave the same top 3; 0.5 is the middle. The evaluation sets are unchanged by it (*Compose* 0.80, *Art of War* 0.75 and 0.65).
+   - **Front matter is down-weighted:** a front-matter (chapter 0) paragraph's fused score is multiplied by **0.5**. Copyright pages, "for sale at…" and dedications match generic questions ("what does this book cover") and buried the book summary at #5. With 0.5 it's #2, after the Prelude's chapter summary. Any factor from 0.3 to 0.7 gave the same top 3; 0.5 is the middle. The evaluation sets are unchanged by it (*Compose* 0.80, *Art of War* 0.75 and 0.65). Since Phase 14, paragraphs of boilerplate chapters get the same factor (§22).
 5. **Closest phrase:** for each paragraph hit, the phrase with the best BM25 in `phrase_fts` limited to that paragraph's children. If no phrase matches lexically, which is common for vector-only hits, embed that paragraph's phrases on the fly and pick the one most similar to the query. For v1, phrase vectors are not stored.
    - For a `SUMMARY` hit, use the best paragraph inside the summary's span: the best BM25 paragraph whose offsets fall in `char_start..char_end`, else the span's first paragraph. Then take that paragraph's closest phrase as above.
    - Unit text comes from the cached book text by offsets. Only the books in the results are loaded, and an LRU cache holds at most 2 books.
@@ -531,6 +532,7 @@ epub/         EpubBookSource, EpubPackage, EpubText (§16)
 store-jdbc/   JdbcSqlDriver; store-bundled/  BundledSqlDriver
 embed-ollama/ OllamaEmbedder, OllamaSummarizer; embed-onnx/  OnnxEmbedder, WordPieceTokenizer
 cli/          Main.kt (the `rag` command)
+query-rewrite/ QueryRewriter, LlmRewriter (experimental, §21.3; unpublished)
 integration-tests/  cross-module tests, fixture books and evaluation sets
 ```
 Keep pure logic (normalization, segmentation, TOC parsing, key generation, RRF) free of PDFBox, SQL and HTTP, so it can be unit-tested on plain strings. The core module enforces it: it has no such dependencies.
@@ -689,13 +691,12 @@ For comparison, float32 vectors at 768 dimensions are about 5.1 MB, and a copy o
 
 ## 14. Open questions (defaults apply unless changed)
 - Locale: default `en`, set with `--locale`. Since Phase 7 step 5, sentence splitting uses fixed, language-neutral rules (§5.5), so the locale no longer changes it.
-- Phone embedding model: decided and built 2026-10-15 (§15.9). Phones with ≥ 6 GB of RAM use `mxbai-embed-large` int8; smaller ones use `nomic-embed-text` int8, stored as `nomic-embed-text@onnx-int8`.
+- Phone embedding model: since Phase 12 the user chooses the phone's model at first run from the catalog (§20); the RAM-based default of §15.9 is the recommendation, not a fixed choice.
 - Heading lines are kept as separate one-line paragraphs, not merged into the next paragraph. Default: keep. They are still embedded, and the chapter-title prefix duplicates them, which is harmless.
-- Embedding model: default `mxbai-embed-large` (decided 2026-10-14). Candidates still to evaluate: `embeddinggemma` (built for on-device use, relevant to §15), `bge-m3` and `snowflake-arctic-embed2` (multilingual).
-- Grow the evaluation set (more books, more questions) before tuning anything finer than one question in 20.
-- Query expansion (e.g. a small local LLM rewriting the question) for the remaining paraphrase misses; it costs one generation per query.
-- **Boilerplate chapters outside front matter:** front matter (chapter 0) is down-weighted (§8.3). EPUB boilerplate that comes as its own TOC chapter isn't: Standard Ebooks' "Titlepage", "Imprint", "Colophon" and "Uncopyright", and Gutenberg's license. Candidates: a title list, or treating tiny leading/trailing chapters as front/back matter.
-- **Fusion beyond RRF:** agreement and rare-term gates were tried and rejected (§8.3). What's left needs signals the index doesn't have yet: a cross-encoder re-ranker (a small model scoring query–paragraph pairs) or learned weights from a much larger evaluation set. Both cost more than they're likely to gain at 60 questions.
+- Embedding model: the desktop default is `embeddinggemma` since Phase 11 (§19.4); `bge-m3` and `snowflake-arctic-embed2` were evaluated there.
+- Grow the evaluation set: done in Phase 13, 230 questions with tuning and held-out halves (§21.2); grow again before tuning anything finer.
+- Query expansion: measured in Phase 13 and not adopted (about 2 s per question for 1–2 questions in 230); kept in the experimental `query-rewrite` module (§21.3).
+- **Fusion beyond RRF:** agreement and rare-term gates were tried and rejected (§8.3); cross-encoder re-rankers were measured in Phase 13 and fell short of the targets within the latency budget (§21.1, §21.4). Learned weights still need a much larger evaluation set.
 - **OCR text layers** (e.g. CtCI) carry recognition errors: `ot` for `of`, `II` for `//`, `�`. Possible later steps: report an OCR-quality score at index time, and treat lines that are only dot leaders plus `pg N` (CtCI's printed cross-references) as noise.
 - **Code without line numbers** (Kotlin for Android Developers, CtCI) stays prose paragraphs. Detecting it would need layout cues such as a monospaced font, through PDFBox's text positions. EPUB marks code explicitly (§16.3).
 - Store phrase vectors (instead of computing them at query time) if the cost of finding the closest phrase shows up in profiling. Deferred.
@@ -1496,19 +1497,22 @@ changes.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.
 
-### 19.5 Where things stand and what's next (2026-12-08)
-- **Done:** Phases 10 and 11 (languages, evaluation sets, model choice), the model-file guard, and Phase 12 steps 0–7
-  (models in the app: catalog, downloads and imports, SentencePiece tokenizers, embeddinggemma on phones, first-run
-  choice, switching models in the background; §20). Work is on branch `feature/models` (pushed; `main` is at
-  70d34c9). The owner commits and pushes.
+### 19.5 Where things stand and what's next (2026-12-09)
+- **Done:** Phases 10 and 11 (languages, evaluation sets, model choice), the model-file guard, Phase 12 (models in
+  the app: catalog, downloads and imports, SentencePiece tokenizers, embeddinggemma on phones, first-run choice,
+  switching models in the background; §20; merged into `main`) and Phase 13 (the search rework, measured; §21): 230
+  evaluation questions with held-out halves and new floors; re-ranking, full dimensions and query rewriting all fell
+  short, so search is unchanged and query rewriting lives in the experimental `query-rewrite` module. Phase 13 is on
+  branch `feature/phase13`. The owner commits and pushes.
 - **Models now:** desktop default `embeddinggemma` through Ollama. Phones: the model the user chooses at first run
   from the catalog (`DefaultCatalog`): Apache downloads `snowflake-arctic-embed2@onnx-int8` (multilingual, large
   phones), `nomic-embed-text@onnx-int8`, `mxbai-embed-large`; embeddinggemma imported from files the user gets.
 - **Rules:** models are downloaded by their users from their source, never shipped in the repository, releases or
   CI artifacts (§19.4). Library tasks take absolute paths and no Android `Context`; Android pieces are thin bridges
   and runners (§20.1). The project targets devices and private networks, not a hosted service.
-- **Next:** Phase 12 step 8 (docs, release gate on both phones, including the picker import by hand), then the
-  search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **Next:** open. Still to do by hand from Phase 12: the picker import of embeddinggemma in the sample app. The
+  remaining search ideas (learned fusion weights from a still larger set, a faster multilingual re-ranker, a
+  stronger rewriting model) and the other §14 items wait on a decision.
 - **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates parts to the local Qwen
   (Qwen4-35B-A3B since 2026-12-08, §20.13; more of the work, docs included) through the Mac queue; each run in a
   clone with no history. Scripts and task lists in `.qwen-runs/` (local only); `.qwen-runs/HANDOFF.md` has the
@@ -1783,3 +1787,156 @@ Release gate:
 - Left for a person: importing embeddinggemma through the system folder picker (`PickedFolder`).
 Scripting notes: a folder made by `adb shell` under `Android/data/<package>` belongs to the shell and the app can't
 read it; let the app create its folders first. A force-stop between commands kills a running job.
+
+## 21. The search rework (Phase 13, started 2026-12-08)
+
+Plan: a re-ranking stage after fusion (cross-encoder over the fused top N), optional query rewriting on the desktop,
+tuned on larger evaluation sets with held-out halves. Step 0 measures re-ranker candidates before any code.
+
+Outcome (2026-12-09): the evaluation sets grew to 230 questions with held-out halves (§21.2), and every lever fell
+short of the targets within the latency budget: re-rankers (§21.1, §21.4), full 768 dimensions (§21.2) and query
+rewriting (§21.3). Search is unchanged; steps 2–4 (re-ranking stage, ONNX cross-encoder, desktop wiring) and 6
+(phones) were dropped. Lasting results: the larger sets, `Evaluation.heldOut`, the new floors, the candidate dumps
+(`RAG_DUMP_CANDIDATES`) for measuring any later idea offline, and the `query-rewrite` module (§21.5).
+
+### 21.1 Step 0: re-ranker candidates (2026-12-08)
+Candidates (Apache 2.0, ONNX int8, XLM-R or WordPiece tokenizers the project reads), downloaded at pinned revisions to
+`.qwen-runs/models/` (never committed): bge-reranker-v2-m3 (onnx-community, 571 MB), gte-multilingual-reranker-base
+(onnx-community, 341 MB), mmarco-mMiniLMv2-L12-H384-v1 (cross-encoder, arm64 int8 119 MB), ms-marco-MiniLM-L6-v2
+(English, 23 MB). Left out: jina-reranker-v2 (CC-BY-NC), Qwen3-Reranker-0.6B (a decoder; seconds per query on CPU),
+mxbai-rerank (English, DeBERTa tokenizer), bge-reranker-base (fp32 only).
+
+Method: the evaluation tests write each question's top 20 hybrid hits (embeddinggemma, `RAG_DUMP_CANDIDATES`,
+`CandidateDump`); a Python script re-ranks the non-exact passages with each model (ONNX Runtime, 4 threads, M2 Max)
+and scores recall@5 on the same passages, exact matches first, summary hits left out. Today's order finds 138 of 160.
+
+| Re-ranker | Replace the order (top 10) | Best blend: RRF of fused rank and re-ranker rank | ms per question, 20 pairs |
+| --- | --- | --- | --- |
+| ms-marco-MiniLM-L6 (English) | loses on 6 sets; es→en 7 → 6, at top 20 3 | — | ~250 |
+| mmarco-mMiniLMv2-L12 | 128 (−10) | 139 (+1), weight 0.5, top 10 | 1,129 |
+| gte-multilingual-reranker-base | 138 (±0; cross-en-es +1, code and Compose −1) | 141 (+3), weight 0.5, top 20 | 4,253 |
+| bge-reranker-v2-m3 | did not finish within 900 s per half | — | > 9,000 |
+
+So: replacing the fused order never helps (it loses keyword and Compose questions); blending gains at most one
+question on any set, within noise at 10–40 questions per set; the best model costs 2–4 s per query on the Mac,
+over the 1 s budget, and several times more on phones. Re-ranking as planned doesn't pay for itself on these sets.
+Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
+
+### 21.2 Step 1: larger sets, held-out halves, and full dimensions (2026-12-09)
+- Sets grown: hp6-es 20 → 40 (k11–k15, p11–p25), cross-es-en and cross-en-es 10 → 20, *Compose* 40 → 60 (q41–q50 by
+  Claude, q51–q60 drafted by Qwen 4), *Art of War* 20 → 30 (w21–w30 drafted by Qwen 4). Every new paraphrase shares no
+  content word with its answer (the Spanish check now lists every offender; "qué" counts as a content word there).
+  Qwen's 20 questions were each checked against their pages or passages; one reworded.
+- Held-out half: an id ending in an odd number (`Evaluation.heldOut`). Settings are tuned on the even half and
+  reported on the odd half.
+- New floors (the measured baselines): multilingual sets at full size hp6-es 0.575, es→en 0.75, en→es 0.85, *Compose*
+  0.766; *Art of War* hybrid and vector 0.90. Spanish paraphrases are the weakest spot (0.32).
+- embeddinggemma at 768 against 512 dimensions, hybrid, all 230 questions (`p13-halves.py`): tuning 92 vs 89 of 114,
+  held-out 94 vs 92 of 116 (*Compose* +1, *Art of War* +1); no set loses a question; MRR drops slightly on the two
+  cross-language held-out halves. It costs 50% more vector storage and scanning, and re-embedding every library.
+  Short of the plan's targets; kept in mind, not adopted.
+
+### 21.3 Step 5: query rewriting on the desktop (2026-12-09)
+- `LlmRewriter` (core, pure; Qwen 4's implementation): llama3.2:3b through Ollama writes 3 rewrites and a short
+  hypothetical answer (HyDE) for each question; each is searched (hybrid, 512 dimensions) and the lists are fused by
+  RRF, the variants weighted 0.5 or 1 against the original. Measured from candidate dumps (`p13-rewrite.py`).
+- Median generation time per question on the Mac: rewrites 666 ms, hypothetical answer 1,349 ms (before the extra
+  searches). A phone would be several times slower.
+- Questions found, tuning / held-out (of 114 / 116): original 89 / 92; rewrites 0.5: 88 / 92; rewrites 1: 89 / 90;
+  hyde 0.5: 91 / 91; hyde 1: 93 / 89; both 0.5: 90 / 94; both 1: 91 / 94; rewrites 0.5 + hyde 1: 92 / 92.
+- The best variant (both, 0.5) gains 1 + 2 questions, but loses an es→en question (held-out 7 → 6) and a *Compose*
+  question; Spanish paraphrases gain one held-out question and none in tuning. Gains and losses swap between halves,
+  so most of the movement is noise. Short of the plan's targets (Spanish and cross-language +2, *Compose* +2, no
+  losses) at a cost of about 2 s per question. Not adopted; `QueryRewriter` and `LlmRewriter` moved out of core into the unpublished `query-rewrite` module
+  (package `rag.rewrite`), with the fusion script (`query-rewrite/eval/fuse.py`) and how to re-run it, for later tries.
+
+### 21.4 gte re-ranker on the larger sets (2026-12-09)
+- gte-multilingual-reranker-base over the top 10 or 20 fused hits (512 dimensions), blended with the fused order by
+  RRF, all 230 questions (`p13-blend.py`, now reporting the halves). Median 2.7–5.6 s per question on the Mac.
+- Questions found, tuning / held-out (of 114 / 116): today 89 / 92; best blends (RRF 1.0 over 10, or 0.5 over 20)
+  91 / 95; replacing the order over 10: 89 / 97 but MRR drops on *Compose* and code; over 20 it loses questions.
+- Per set (best blend): hp6-es +1, en→es +1, es→en 0, *Compose* +1 or 0, *Art of War* +1 or +2. Short of the plan's
+  targets at seconds per question on a desktop, much more on a phone. Together with §21.1 and §21.3: no re-ranking
+  stage and no query rewriting in search; Phase 13 steps 2–4 and 6 are dropped.
+
+### 21.5 Step 7: docs and the release gate (2026-12-09)
+- Docs: README (status, module list), SPEC §19.5 and §21, `query-rewrite/README.md` (how to re-run the rewriting
+  measurement). `docs/ANDROID.md` needs no change: nothing on Android changed.
+- Gate: `./gradlew check` (with `checkRepositoryFiles`), the evaluation floors with Ollama and the books (all four
+  evaluation tests), and the Android goldens identical to `main`'s. No device run: the phase changed no library code
+  that runs on Android (`core` gained only `Evaluation.heldOut`, used by the tests).
+
+## 22. Boilerplate chapters (Phase 14, 2026-12-09)
+
+A book's title page, imprint, colophon, copyright page and license are boilerplate chapters. Phase 14 gives them the
+front-matter treatment: their paragraphs are searched at the front-matter weight (§8.3), they get no summaries and no
+place in the subject prompt, and they are flagged in `rag structure`, `list_chapters` and the HTTP chapter list. They
+stay searchable, and chapter numbers, unit keys and citations are unchanged.
+
+### 22.1 Decisions
+- **The book's markup first (EPUB):** a chapter is boilerplate when it starts exactly where a spine document starts
+  whose `body` (or the `body`'s first element child, when that is a `section`, `article` or `div`) declares a type in
+  `BoilerplateChapters.TYPES` (`epub:type`, or a DPUB-ARIA `role` without its `doc-` prefix): `titlepage`,
+  `halftitlepage`, `cover`, `imprint`, `colophon`, `copyright-page`. Reason: the publisher's own labels are exact;
+  Standard Ebooks and many EPUB 3 publishers write them.
+- **Titles second, only at the edges:** a chapter whose normalized title is in `BoilerplateChapters.TITLES` is
+  boilerplate when it is among the first or last 3 (`EDGE`) numbered chapters. The normalization: the text after the
+  last `›`, no `™`/`®`, lowercase, every run of whitespace becomes one space, no leading or trailing characters that
+  are not letters or digits. The titles, English: `titlepage`, `title page`, `half title`, `imprint`, `colophon`,
+  `copyright`, `copyright page`, `uncopyright`, `legal notice`, `the full project gutenberg license`,
+  `project gutenberg license`; Spanish: `créditos`, `página de créditos`, `derechos de autor`, `aviso legal`. Reason:
+  covers EPUB 2 and PDF, which have no markup; the edge rule keeps a real chapter called "Imprint" or "Copyright" in
+  the middle of a book.
+- **Books only:** only the EPUB and PDF book sources call `Chapters.markBoilerplate`; papers, contracts and code are
+  never classified (a contract's "Copyright" clause is content).
+- **Never content-like matter:** prefaces, forewords, introductions, dedications, epigraphs, bibliographies, endnotes
+  and indexes are never boilerplate, even when typed `frontmatter` or `backmatter`.
+- **Same treatment as front matter:** `Searcher` multiplies the fused score of paragraphs in boilerplate chapters by
+  the front-matter weight (0.5, `--front-matter-weight`, §8.3); `SummaryIndexer` leaves them out unless nothing else
+  is left; `SubjectIndexer` leaves their titles out of the prompt.
+- **Chapter 0 is not marked:** it is front matter, already down-weighted.
+- **Stored as a chapter flag:** `unit.boilerplate` (chapters only), schema version 10. The migration flags existing
+  book chapters by title (the edge rule); flags from an EPUB's markup come when the book is indexed again.
+
+### 22.2 Where it lives
+- `BoilerplateChapters` (core, pure): the rules `normalize`, `byTitle`, `byTypes`.
+- `Chapters.markBoilerplate`: applies them to a book's chapters; chapter 0 is never marked.
+- `EpubPackage.structuralTypes`: the `epub:type` and `role` values of a spine document's `body` (and its first
+  `section`, `article` or `div` child).
+- `EpubBookSource`: passes the typed documents' start offsets. `PdfBookSource`: none (a PDF has no markup).
+- `SqliteStore`: `unit.boilerplate`, `boilerplateChapters(bookId)`, `StoredUnit.boilerplate`.
+- `Searcher`: `downWeightFrontMatter` puts their paragraphs at the front-matter weight (§8.3).
+- `SummaryIndexer`: no summaries for them, and they stay out of the book summary.
+- `SubjectIndexer`: their titles stay out of the subject prompt.
+- `StructureReport`: `  (boilerplate)` after the section line in text; the `boilerplate` field in JSON only when true.
+- `ChapterInfo.boilerplate`: the flag in `list_chapters` and the HTTP chapter list (§17).
+
+### 22.3 The fixtures
+- Standard Ebooks' *The Art of War*: Titlepage, Imprint (chapters 1–2), Colophon, Uncopyright (26–27) are flagged, by
+  their markup and by title; the preface, introduction, bibliography and endnotes are not.
+- Gutenberg's pg132: "THE FULL PROJECT GUTENBERG™ LICENSE" (chapter 23) is flagged, by title (EPUB 2, no markup).
+- Measured before the change (Phase 13 dumps): boilerplate appeared twice in 600 *Art of War* hits (top 20 of 30
+  questions), at ranks 16 and 20, never in a top 5; the evaluation scores were not expected to move.
+
+### 22.4 Release gate (2026-12-09)
+- `./gradlew check` green, with `checkRepositoryFiles`. New tests: `BoilerplateChaptersTest` (7), `ChaptersBoilerplateTest`
+  (6), `EpubStructuralTypesTest` (4), one each in `EpubBookSourceTest`, `EpubFixturesTest`, `MigrationTest`,
+  `SummaryIndexerTest`, `SubjectIndexerTest`, `StructureReportTest`, `RagServiceTest`, and `BoilerplateWeightTest` (2).
+- Evaluation floors hold on every set with Ollama and the local books (multilingual 4 tests, documents 6, code 5, EPUB
+  1, none skipped). *Art of War* candidate dump at 512 dimensions: 26 of 30 found in the top 5, as before; no
+  question's top 5 changed; the two boilerplate hits (ranks 16 and 20) left the top 20.
+- A version-9 database indexed by `main`'s CLI opens with the new CLI, migrates to version 10 and flags Titlepage,
+  Imprint, Colophon, Uncopyright and the Gutenberg license by title.
+- Broad questions on the Standard Ebooks fixture (lexical, top 10): with the weight, content and endnotes come first for
+  "may I copy or share this book", "public domain" and "typeface cover painting"; the uncopyright, imprint and
+  colophon stay in the top 10. A query that names the publisher ("Standard Ebooks") still finds the imprint first.
+- Android goldens against `main`'s: the chapter lists gain `[boilerplate]`, and the search lines change only where a
+  hit was a paragraph of the *Art of War* title page (its short paragraphs won fake-model queries); unit keys are
+  unchanged.
+- Device tests (`.qwen-runs/checks/p14-gate-device.sh`, without the download test): Pixel 8a (Android 17), all 30
+  instrumented tests pass in 211 s, including the goldens with the boilerplate flags; Lenovo TB321FU (Android 16), all
+  30 pass in 114 s.
+- Parts written by Qwen 4 (all first runs): `BoilerplateChapters`, `Chapters.markBoilerplate`,
+  `EpubPackage.structuralTypes`, `Searcher.downWeightFrontMatter`, and this section's first draft (§22–22.3 and the
+  §5.7, §7, §8.3, §14 edits). Claude: the stubs, KDoc and tests, the EPUB and PDF wiring, the store and migration,
+  summaries and subjects, the reports, README.

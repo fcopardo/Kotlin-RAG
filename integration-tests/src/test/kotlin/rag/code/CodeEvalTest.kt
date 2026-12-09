@@ -98,6 +98,7 @@ class CodeEvalTest {
         assumeTrue(System.getenv("RAG_OLLAMA") == "1", "needs RAG_OLLAMA=1")
         val embedder = rag.evalEmbedder()
         Indexer(store).embed(store.books().single().id, embedder, embedDim = rag.evalDim(embedder))
+        rag.CandidateDump.write("code", Searcher(store, embedder), questions)
         val s = Evaluation.summarize(Evaluation.run(Searcher(store, embedder), questions, listOf(Mode.LEXICAL, Mode.VECTOR, Mode.HYBRID)), k = 5)
             .associateBy { it.mode }
         s.values.forEach { println("code eval ${it.mode}: recall@5 %.2f MRR %.2f %s".format(it.recall, it.mrr, it.recallByKind)) }

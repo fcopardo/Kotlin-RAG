@@ -26,7 +26,8 @@ class PdfBookSource(
         val rawPages = pdf.readPages(document)
         val plan = detector.detect(document, rawPages, options.tocPages)
         val book = pdf.assemble(rawPages, plan.starts.map { OutlineChapters.ownTitle(it.title) to it.pdfPage }, plan.tocPages)
-        val chapters = Chapters.compute(book, plan.starts)
+        // A PDF has no markup for boilerplate: only titles at the book's edges count (SPEC §22).
+        val chapters = Chapters.markBoilerplate(Chapters.compute(book, plan.starts))
         val title = document.documentInformation?.title?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackTitle
         val segmenter = Segmenter(options.locale ?: Locale.ENGLISH)
         // PDF Keywords are free text, usually comma- or semicolon-separated.

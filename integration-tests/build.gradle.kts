@@ -12,6 +12,7 @@ dependencies {
     testImplementation(project(":tokenizer-sentencepiece"))
     testImplementation(project(":model-files"))
     testImplementation(project(":embed-onnx"))
+    testImplementation(project(":query-rewrite"))
     testImplementation(testFixtures(project(":core")))
     testImplementation(testFixtures(project(":pdf-pdfbox")))
     testImplementation(testFixtures(project(":epub")))

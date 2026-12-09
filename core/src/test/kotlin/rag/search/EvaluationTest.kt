@@ -84,4 +84,12 @@ class EvaluationTest {
 
         kotlin.test.assertFailsWith<IllegalArgumentException> { Evaluation.load(file) }
     }
+
+    @Test
+    fun `held-out half by the id's trailing number`() {
+        fun q(id: String) = EvalQuestion(id, "x", listOf(1))
+        assertEquals(listOf(true, false, true, false, false, false), listOf("q41", "q42", "p11", "k10", "x", "y0").map { Evaluation.heldOut(q(it)) })
+        val set = (1..40).map { q("q%02d".format(it)) }
+        assertEquals(20, set.count(Evaluation::heldOut))
+    }
 }

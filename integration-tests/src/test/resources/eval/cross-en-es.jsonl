@@ -9,3 +9,14 @@
 {"id": "y08", "query": "a retired teacher pretends to be an armchair to hide", "expectedPages": [43], "expectedChapter": "Capítulo 4: Horace Slughorn", "kind": "en-to-es"}
 {"id": "y09", "query": "who wins the Keeper position at the team tryouts", "expectedPages": [151], "expectedChapter": "Capítulo 11: La mano colaboradora de Hermione", "kind": "en-to-es"}
 {"id": "y10", "query": "where Harry wants to go after the year ends to visit his parents' graves", "expectedPages": [429], "expectedChapter": "Capítulo 30: La Tumba Blanca", "kind": "en-to-es"}
+// Phase 13 step 1 (2026-12-09): 10 more (y11–y20). Odd numbers are held out.
+{"id": "y11", "query": "the family clock shows the father's hand moving to travelling", "expectedPages": [58], "kind": "en-to-es"}
+{"id": "y12", "query": "a box of stolen trinkets rattling in the boy's wardrobe at the orphanage", "expectedPages": [185], "kind": "en-to-es"}
+{"id": "y13", "query": "why the Slytherin boy vanishes from the map: the hidden room that appears when needed", "expectedPages": [305], "kind": "en-to-es"}
+{"id": "y14", "query": "trying a summoning charm on the soul fragment hidden in the cave lake", "expectedPages": [375], "kind": "en-to-es"}
+{"id": "y15", "query": "an old witch shows the young dark wizard a golden locket bearing an S", "expectedPages": [295], "kind": "en-to-es"}
+{"id": "y16", "query": "the shopkeeper paid only ten gold coins to a pregnant woman in rags for a priceless locket", "expectedPages": [175], "kind": "en-to-es"}
+{"id": "y17", "query": "the minister admits to the Prime Minister that Sirius Black was innocent all along", "expectedPages": [8], "kind": "en-to-es"}
+{"id": "y18", "query": "the werewolf teacher says there are no wizard princes when asked about the nickname", "expectedPages": [230], "kind": "en-to-es"}
+{"id": "y19", "query": "the portrait guarding the tower changed the password at midnight", "expectedPages": [330], "kind": "en-to-es"}
+{"id": "y20", "query": "Hermione blames herself for letting Snape go after he stunned Flitwick", "expectedPages": [410], "kind": "en-to-es"}
