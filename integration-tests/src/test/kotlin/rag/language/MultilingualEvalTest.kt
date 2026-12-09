@@ -148,6 +148,7 @@ class MultilingualEvalTest {
         const val SPANISH_KEYWORD_FLOOR = 1.0
 
         /** Measured 2026-11-28 with embeddinggemma at full dimension (SPEC §19.4): hybrid recall@5 per set. */
-        val DEFAULT_HYBRID_FLOORS = mapOf("hp6-es" to 0.70, "cross-es-en" to 0.70, "cross-en-es" to 0.80, "compose" to 0.825)
+        // Phase 13 step 1 (2026-12-09), the larger sets (hp6-es 40, cross 20 each, compose 60), embeddinggemma at full size.
+        val DEFAULT_HYBRID_FLOORS = mapOf("hp6-es" to 0.575, "cross-es-en" to 0.75, "cross-en-es" to 0.85, "compose" to 0.766)
     }
 }

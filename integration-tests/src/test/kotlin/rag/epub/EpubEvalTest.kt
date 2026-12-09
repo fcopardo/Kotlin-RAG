@@ -51,10 +51,11 @@ class EpubEvalTest {
         s.values.forEach { println("art of war ${it.mode}: recall@5 %.2f MRR %.2f %s".format(it.recall, it.mrr, it.recallByKind)) }
 
         val hybrid = s.getValue(Mode.HYBRID)
-        // Measured 2026-11-28 with embeddinggemma: hybrid and vector 0.95 (mxbai 0.75 and 0.80).
-        assertTrue(hybrid.recall >= 0.95, "hybrid recall@5 ${hybrid.recall}")
+        // Measured 2026-11-28 with embeddinggemma on 20 questions: hybrid and vector 0.95 (mxbai 0.75 and 0.80).
+        // Phase 13 step 1 (2026-12-09), 30 questions (w21–w30 harder): hybrid 0.90, vector 0.90 at 512 dimensions.
+        assertTrue(hybrid.recall >= 0.9 - 1e-9, "hybrid recall@5 ${hybrid.recall}")
         assertEquals(1.0, hybrid.recallByKind.getValue("keyword"))
-        assertTrue(s.getValue(Mode.VECTOR).recall >= 0.95)
+        assertTrue(s.getValue(Mode.VECTOR).recall >= 0.9 - 1e-9)
         assertTrue(hybrid.recall >= s.getValue(Mode.LEXICAL).recall)
     }
 }

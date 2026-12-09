@@ -49,3 +49,13 @@
 {"id": "q48", "query": "why is postponing the building of a subtree to the sizing phase discouraged, and what lighter option does the author prefer", "expectedPages": [124], "kind": "paraphrase"}
 {"id": "q49", "query": "changing the tag name forces recreating the node, audio versus div", "expectedPages": [201], "kind": "keyword"}
 {"id": "q50", "query": "once a new sequence of decorators is assembled, what becomes of stale stored ones left behind", "expectedPages": [140], "kind": "paraphrase"}
+{"id": "q51", "query": "What hidden argument does the build step append to each UI routine so it may be handed down to inner routines?", "expectedPages": [13], "kind": "paraphrase"}
+{"id": "q52", "query": "suppressKotlinVersionCompatibilityCheck compiler argument, Kotlin compiler version check", "expectedPages": [33], "kind": "keyword"}
+{"id": "q53", "query": "For the JavaScript target, why does the build step produce a second version of each routine rather than altering the first, and what additional marker distinguishes the altered one from the untouched one?", "expectedPages": [57], "kind": "paraphrase"}
+{"id": "q54", "query": "Can the recorded structure be inspected by several parties in parallel, or only by a lone one, and does altering it follow a different rule?", "expectedPages": [61], "kind": "paraphrase"}
+{"id": "q55", "query": "Which object stands for a portion of the app's display that can be redone on its own, and what method asks for it to rerun?", "expectedPages": [68], "kind": "paraphrase"}
+{"id": "q56", "query": "RenderNodeLayer and ViewLayer drawing layers", "expectedPages": [141], "kind": "keyword"}
+{"id": "q57", "query": "Which helper turns a tracked datum into a stream that executes its body again when that datum is touched?", "expectedPages": [155], "kind": "paraphrase"}
+{"id": "q58", "query": "How does the system identify and reclaim stale copies of an observable that nobody can still see, and why is that safe?", "expectedPages": [168], "kind": "paraphrase"}
+{"id": "q59", "query": "Which helper performs a task when the routine appears, undoes it when the routine disappears, and repeats the pair whenever the inputs vary?", "expectedPages": [177], "kind": "paraphrase"}
+{"id": "q60", "query": "VNode tree with GroupComponent and PathComponent for vector graphics", "expectedPages": [191], "kind": "keyword"}

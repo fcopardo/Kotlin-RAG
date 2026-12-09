@@ -1811,3 +1811,17 @@ So: replacing the fused order never helps (it loses keyword and Compose question
 question on any set, within noise at 10–40 questions per set; the best model costs 2–4 s per query on the Mac,
 over the 1 s budget, and several times more on phones. Re-ranking as planned doesn't pay for itself on these sets.
 Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
+
+### 21.2 Step 1: larger sets, held-out halves, and full dimensions (2026-12-09)
+- Sets grown: hp6-es 20 → 40 (k11–k15, p11–p25), cross-es-en and cross-en-es 10 → 20, *Compose* 40 → 60 (q41–q50 by
+  Claude, q51–q60 drafted by Qwen 4), *Art of War* 20 → 30 (w21–w30 drafted by Qwen 4). Every new paraphrase shares no
+  content word with its answer (the Spanish check now lists every offender; "qué" counts as a content word there).
+  Qwen's 20 questions were each checked against their pages or passages; one reworded.
+- Held-out half: an id ending in an odd number (`Evaluation.heldOut`). Settings are tuned on the even half and
+  reported on the odd half.
+- New floors (the measured baselines): multilingual sets at full size hp6-es 0.575, es→en 0.75, en→es 0.85, *Compose*
+  0.766; *Art of War* hybrid and vector 0.90. Spanish paraphrases are the weakest spot (0.32).
+- embeddinggemma at 768 against 512 dimensions, hybrid, all 230 questions (`p13-halves.py`): tuning 92 vs 89 of 114,
+  held-out 94 vs 92 of 116 (*Compose* +1, *Art of War* +1); no set loses a question; MRR drops slightly on the two
+  cross-language held-out halves. It costs 50% more vector storage and scanning, and re-embedding every library.
+  Short of the plan's targets; kept in mind, not adopted.
