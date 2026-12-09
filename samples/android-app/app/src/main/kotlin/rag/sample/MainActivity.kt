@@ -3,26 +3,28 @@ package rag.sample
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import rag.catalog.ModelOption
-import rag.catalog.FilesSource
-import rag.catalog.DefaultCatalog
-import rag.android.ModelChoice
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rag.BookFormat
-import rag.BookFormats
-import rag.RagException
+import rag.android.ModelChoice
+import rag.catalog.FilesSource
+import rag.catalog.ModelOption
+import rag.sample.main.JobsStatus
+import rag.sample.main.MainModel
+import rag.sample.main.MainPorts
 import rag.sample.ui.MainUi
 import rag.sample.ui.MainViews
 import rag.search.Hit
@@ -30,15 +32,15 @@ import java.io.File
 
 /**
  * A deliberately plain screen: index books, documents and source files, then search them, optionally by
- * subject and kind.
+ * subject and kind. The screen's logic is [MainModel]; its views are [MainViews]; this activity connects them to
+ * Android (pickers, intents, other screens, the job queue) as the model's [MainPorts].
  *
  * Scriptable for testing (adb shell am start -n rag.sample/.MainActivity --ez indexFolder true
  * --es query "..." --es subject "..." --es kind code --es language es): results are also logged with the tag RagSample.
  */
 class MainActivity : ComponentActivity() {
 
-    /** The screen (Phase 15): every view lives behind it. */
-    private lateinit var ui: MainUi
+    private lateinit var model: MainModel
 
     private val pickBook = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importAndIndex) }
 
@@ -46,132 +48,109 @@ class MainActivity : ComponentActivity() {
     private var importing: FilesSource? = null
     private val pickModelFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val build = importing ?: return@registerForActivityResult
-        if (uri != null) lifecycleScope.launch { reportImport(build, ModelSetup.importTree(this@MainActivity, build, uri)) }
+        if (uri != null) lifecycleScope.launch { model.importFinished(build, ModelSetup.importTree(this@MainActivity, build, uri)) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ui = MainViews(this, KINDS.map { it.first }, LANGUAGES.map { it.first }, object : MainUi.Actions {
-            override fun addFile() = pickBook.launch(BOOK_TYPES)
-            override fun indexFolder() = this@MainActivity.indexFolder()
-            override fun search() = this@MainActivity.search()
+        model = MainModel(ports, lifecycleScope)
+        val ui: MainUi = MainViews(this, MainModel.KINDS.map { it.first }, MainModel.LANGUAGES.map { it.first }, object : MainUi.Events {
+            override fun queryChanged(text: String) = model.queryChanged(text)
+            override fun subjectChanged(text: String) = model.subjectChanged(text)
+            override fun kindChanged(index: Int) = model.kindChanged(index)
+            override fun languageChanged(index: Int) = model.languageChanged(index)
+            override fun addFile() = model.addFile()
+            override fun indexFolder() = model.indexFolder()
+            override fun search() = model.search()
+            override fun choose(option: ModelOption) = model.choose(option)
+            override fun chooseAgain() = model.chooseAgain()
+            override fun open(hit: Hit) = model.open(hit)
         })
-        observeJobs()
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.state.collect(ui::render) } }
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-        ui.showStatus(describeSetup())
-        showModelBox()
+        model.start()
 
         handleExtras(intent)
         addOnNewIntentListener(::handleExtras)
     }
 
     private fun handleExtras(i: Intent) {
-        i.getStringExtra("model")?.let(::scriptModel)
-        if (i.getBooleanExtra("indexFolder", false)) indexFolder()
+        i.getStringExtra("model")?.let(model::scriptModel)
+        if (i.getBooleanExtra("indexFolder", false)) model.indexFolder()
         i.getStringExtra("query")?.let { q ->
-            ui.setSearchForm(
+            model.fillForm(
                 q, i.getStringExtra("subject").orEmpty(),
-                KINDS.indexOfFirst { it.second == i.getStringExtra("kind") }.takeIf { it > 0 },
-                LANGUAGES.indexOfFirst { it.second == i.getStringExtra("language") }.takeIf { it > 0 },
+                MainModel.KINDS.indexOfFirst { it.second == i.getStringExtra("kind") }.takeIf { it > 0 },
+                MainModel.LANGUAGES.indexOfFirst { it.second == i.getStringExtra("language") }.takeIf { it > 0 },
             )
-            search(openResult = i.getIntExtra("openResult", -1).takeIf { it >= 0 })
+            model.search(openResult = i.getIntExtra("openResult", -1).takeIf { it >= 0 })
         }
     }
 
-    private fun describeSetup(): String {
-        val tier = RagLibrary.tier(this)
-        val m = RagLibrary.model(this)
-        val model = when {
-            m == null -> "keyword search only"
-            RagLibrary.hasModel(this) -> "${m.storedName} ready"
-            else -> "${m.storedName} not on this phone: keyword search only"
-        }
-        return "Tier ${tier.name.lowercase()}, $model"
-    }
-
-    /**
-     * The model section (SPEC §20.1): before any choice, the first-run offer (the recommended option first, each with
-     * its size, languages and license); afterwards the model in use and a way to choose again.
-     */
-    private fun showModelBox() {
-        ui.clearModelSection()
-        ui.showStatus(describeSetup())
-        if (ModelChoice.get(this) != null) {
-            ui.showChooseAgain { ModelChoice.clear(this@MainActivity); RagLibrary.reset(); showModelBox() }
-            return
-        }
-        lifecycleScope.launch {
-            val offer = ModelSetup.offer(this@MainActivity)
-            Log.i(TAG, "Model offer: recommended ${ModelSetup.key(offer.recommended)}; then ${offer.others.joinToString { ModelSetup.key(it) }}")
-            ui.showModelOffer((listOf(offer.recommended) + offer.others).mapIndexed { i, option ->
-                val build = when (option) { is ModelOption.Download -> option.build; is ModelOption.Import -> option.build; else -> null }
-                MainUi.OfferEntry(
-                    label = (if (i == 0) "Recommended: " else "") + ModelSetup.label(option),
-                    note = build?.let { (if (option is ModelOption.Import) "Get its files from ${it.pageUrl}, then pick their folder. " else "") + ModelSetup.license(it) },
-                    onClick = { act(option) },
-                )
-            })
-        }
-    }
-
-    private fun act(option: ModelOption) {
-        when (option) {
-            is ModelOption.Download -> { Jobs.download(this, option.build.storedName); ui.showStatus("Downloading ${option.build.storedName}…") }
-            is ModelOption.Import -> {
-                importing = option.build
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(option.build.pageUrl)))
-                pickModelFolder.launch(null)
+    /** The model's way to Android and the app. */
+    private val ports = object : MainPorts {
+        override fun describeSetup(): String {
+            val tier = RagLibrary.tier(this@MainActivity)
+            val m = RagLibrary.model(this@MainActivity)
+            val model = when {
+                m == null -> "keyword search only"
+                RagLibrary.hasModel(this@MainActivity) -> "${m.storedName} ready"
+                else -> "${m.storedName} not on this phone: keyword search only"
             }
-            // Searches keep the old model's vectors until the library has the new one's (ModelSwitch).
-            is ModelOption.UseInstalled -> { ModelSetup.use(this, option.build.storedName); Jobs.embedLibrary(this); showModelBox() }
-            ModelOption.KeywordsOnly -> { ModelSetup.keywordsOnly(this); showModelBox() }
+            return "Tier ${tier.name.lowercase()}, $model"
         }
-    }
 
-    private fun reportImport(build: FilesSource, problems: List<String>) {
-        if (problems.isEmpty()) Jobs.embedLibrary(this)
-        if (problems.isEmpty()) Log.i(TAG, "Imported ${build.storedName}; it is the search model now")
-        else Log.i(TAG, "Import of ${build.storedName} failed: ${problems.joinToString("; ")}")
-        ui.showStatus(if (problems.isEmpty()) describeSetup() else "Those files don't match ${build.storedName}: ${problems.joinToString("; ")}")
-        showModelBox()
-    }
+        override fun hasChosenModel() = ModelChoice.get(this@MainActivity) != null
+        override suspend fun offer() = ModelSetup.offer(this@MainActivity)
+        override fun forgetChoice() { ModelChoice.clear(this@MainActivity); RagLibrary.reset() }
+        override fun download(storedName: String) = Jobs.download(this@MainActivity, storedName)
 
-    /**
-     * Scripts drive the choice with `--es model …`: `offer` (log it), `download:<stored name>`, `use:<stored name>`,
-     * `import:<stored name>:<folder on the device>`, `keywords`, `reset` (no choice), `drop` (free old vectors).
-     */
-    private fun scriptModel(command: String) {
-        val parts = command.split(':', limit = 3)
-        val build = parts.getOrNull(1)?.let { DefaultCatalog.CATALOG.build(it) }
-        when (parts[0]) {
-            "reset" -> { ModelChoice.clear(this); RagLibrary.reset(); showModelBox() }
-            "keywords" -> act(ModelOption.KeywordsOnly)
-            "download" -> build?.let { act(ModelOption.Download(it)) }
-            "use" -> build?.let { act(ModelOption.UseInstalled(it)) }
-            "import" -> if (build != null) lifecycleScope.launch { reportImport(build, ModelSetup.importDir(this@MainActivity, build, File(parts[2]))) }
-            "offer" -> showModelBox()
-            // Frees the old model's vectors once a switch is over (RagEngine.droppableModels).
-            "drop" -> lifecycleScope.launch {
-                val engine = RagLibrary.engine(this@MainActivity)
-                val names = engine.droppableModels()
-                val books = names.sumOf { engine.dropModel(it) }
-                Log.i(TAG, "Dropped ${names.ifEmpty { listOf("nothing") }.joinToString()} ($books book vector sets)")
-            }
+        override fun startImport(build: FilesSource) {
+            importing = build
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(build.pageUrl)))
+            pickModelFolder.launch(null)
         }
-    }
 
-    /**
-     * Indexes every book, document and source file in the books folder. Source files are recognized by
-     * extension, the rest by content: names may lack an extension.
-     */
-    private fun indexFolder() {
-        lifecycleScope.launch {
-            val books = withContext(Dispatchers.IO) {
-                BookFiles.inFolder(RagLibrary.booksDir(this@MainActivity))
-            }
-            if (books.isEmpty()) ui.showStatus("No book, document or source file in ${RagLibrary.booksDir(this@MainActivity)}")
-            if (books.isNotEmpty()) Jobs.indexBooks(this@MainActivity)
+        override fun use(storedName: String) { ModelSetup.use(this@MainActivity, storedName); Jobs.embedLibrary(this@MainActivity) }
+        override fun keywordsOnly() = ModelSetup.keywordsOnly(this@MainActivity)
+        override fun embedLibrary() = Jobs.embedLibrary(this@MainActivity)
+        override suspend fun importDir(build: FilesSource, path: String) = ModelSetup.importDir(this@MainActivity, build, File(path))
+
+        override suspend fun dropOldModels(): Pair<List<String>, Int> {
+            val engine = RagLibrary.engine(this@MainActivity)
+            val names = engine.droppableModels()
+            return names to names.sumOf { engine.dropModel(it) }
         }
+
+        override fun booksDir() = RagLibrary.booksDir(this@MainActivity).toString()
+        override suspend fun hasFilesToIndex() =
+            withContext(Dispatchers.IO) { BookFiles.inFolder(RagLibrary.booksDir(this@MainActivity)) }.isNotEmpty()
+        override fun indexBooks() = Jobs.indexBooks(this@MainActivity)
+        override fun pickFile() = pickBook.launch(BOOK_TYPES)
+
+        override suspend fun search(query: String, subject: String?, kind: String?, languages: List<String>?): Map<String, List<Hit>> {
+            val engine = RagLibrary.engine(this@MainActivity)
+            return if (kind != null) mapOf(kind to engine.search(query, k = 5, subject = subject, kind = kind, languages = languages))
+            else engine.searchByKind(query, kPerKind = 3, subject = subject, languages = languages)
+        }
+
+        override suspend fun open(hit: Hit, citation: String) = openHit(hit, citation)
+
+        // A getter: the activity has no context while its fields are created.
+        override val jobs get() = WorkManager.getInstance(this@MainActivity).getWorkInfosForUniqueWorkFlow(JobWorker.WORK).map { works ->
+            val running = works.firstOrNull { it.state == WorkInfo.State.RUNNING }
+            val ended = works.lastOrNull { it.state.isFinished }
+            JobsStatus(
+                running?.let {
+                    JobsStatus.Running(it.progress.getString(JobWorker.KEY_LABEL), it.progress.getLong(JobWorker.KEY_DONE, 0), it.progress.getLong(JobWorker.KEY_TOTAL, 0))
+                },
+                ended?.let {
+                    JobsStatus.Ended(it.state == WorkInfo.State.FAILED, it.state == WorkInfo.State.SUCCEEDED, it.outputData.getString(JobWorker.KEY_RESULT).orEmpty())
+                },
+            )
+        }
+
+        override fun log(message: String) { Log.i(TAG, message) }
     }
 
     /**
@@ -196,12 +175,7 @@ class MainActivity : ComponentActivity() {
                     temp.delete()
                 }
             }
-            if (imported == null) {
-                ui.showStatus("$name isn't a book, a document or a source file.")
-                return@launch
-            }
-            Log.i(TAG, "indexing ${imported.name}")
-            Jobs.indexBooks(this@MainActivity)
+            model.fileImported(name, imported?.name)
         }
     }
 
@@ -230,98 +204,19 @@ class MainActivity : ComponentActivity() {
             .first { !it.exists() }
     }
 
-    /** Shows the job queue ([JobWorker]): what runs now, and how the last job ended. */
-    private fun observeJobs() {
-        lifecycleScope.launch {
-            WorkManager.getInstance(this@MainActivity).getWorkInfosForUniqueWorkFlow(JobWorker.WORK).collectLatest { works ->
-                val running = works.firstOrNull { it.state == WorkInfo.State.RUNNING }
-                val ended = works.lastOrNull { it.state.isFinished }
-                val line = when {
-                    running != null -> {
-                        val label = running.progress.getString(JobWorker.KEY_LABEL) ?: "Starting…"
-                        val done = running.progress.getLong(JobWorker.KEY_DONE, 0)
-                        val total = running.progress.getLong(JobWorker.KEY_TOTAL, 0)
-                        if (total > 0) "$label: ${done * 100 / total}%" else label
-                    }
-                    ended != null -> (if (ended.state == WorkInfo.State.FAILED) "Failed: " else "") + ended.outputData.getString(JobWorker.KEY_RESULT).orEmpty()
-                    else -> ""
-                }
-                if (running == null && ended?.state == WorkInfo.State.SUCCEEDED) showModelBox()
-                ui.showStatus(describeSetup() + if (line.isEmpty()) "" else "\n" + line)
-            }
-        }
-    }
-
-    /**
-     * Searches, then lists the hits; tapping one opens the book there. With a kind selected, its best 5.
-     * With All, the best 3 of each kind in its own section ("Books", "Code"…), in a fixed order, so a
-     * book's passages don't crowd out the code; one kind found shows as a plain list. `openResult`
-     * opens hit N of the list as shown, counting across sections (scripting).
-     */
-    private fun search(openResult: Int? = null) {
-        val form = ui.searchForm()
-        val q = form.query.trim().takeIf { it.isNotEmpty() } ?: return
-        val s = form.subject.trim().takeIf { it.isNotEmpty() }
-        val kind = KINDS[form.kindIndex].second
-        val languages = LANGUAGES[form.languageIndex].second?.let { listOf(it) }
-        lifecycleScope.launch {
-            ui.clearResults()
-            try {
-                val engine = RagLibrary.engine(this@MainActivity)
-                val started = System.nanoTime()
-                val sections: Map<String, List<Hit>> =
-                    if (kind != null) mapOf(kind to engine.search(q, k = 5, subject = s, kind = kind, languages = languages))
-                    else engine.searchByKind(q, kPerKind = 3, subject = s, languages = languages)
-                val ms = (System.nanoTime() - started) / 1_000_000
-                val hits = sections.values.flatten()
-                val headed = kind == null && sections.size > 1
-                val summary = if (hits.isEmpty()) "No results ($ms ms)." else "${hits.size} results in $ms ms. Tap one to open it."
-                ui.showResultSummary(summary)
-                val log = StringBuilder("query '$q' subject '$s' kind '$kind' languages $languages: $summary")
-                sections.forEach { (k, kindHits) ->
-                    if (headed) {
-                        ui.addSectionHeader(kindLabel(k))
-                        log.append("\n== ").append(kindLabel(k))
-                    }
-                    kindHits.forEach { hit ->
-                        ui.addResult("${citation(hit)} [${hit.matchType}, ${hit.language}]\n${(hit.summary ?: hit.paragraph.text).take(300)}") {
-                            lifecycleScope.launch { open(hit) }
-                        }
-                        log.append("\n").append(citation(hit)).append(" [").append(hit.matchType).append(", ").append(hit.language).append("]")
-                    }
-                }
-                Log.i(TAG, log.toString())
-                openResult?.let { n -> hits.getOrNull(n)?.let { open(it) } }
-            } catch (e: RagException) {
-                ui.showResultSummary("Search failed: ${e.message}")
-            }
-        }
-    }
-
-    /** "Books", "Papers"… as in the kind filter; an unknown kind as it is. */
-    private fun kindLabel(kind: String) = KINDS.firstOrNull { it.second == kind }?.first ?: kind
-
-    private fun citation(hit: Hit): String {
-        // A source file's page label is its path, cited as it is (a passage never spans two files).
-        val pages = if (hit.pageKind == "file") hit.paragraph.pageStartLabel else hit.paragraph.pageStartLabel.let { start ->
-            if (start == hit.paragraph.pageEndLabel) "p. $start" else "pp. $start–${hit.paragraph.pageEndLabel}"
-        }
-        return "${hit.bookTitle} › ${hit.chapter.title}, $pages"
-    }
-
     /**
      * Opens [hit]: a PDF or EPUB on this device in the book viewer, at its page; anything else (documents,
      * source files, a book whose file isn't here) in its section's stored text.
      */
-    private suspend fun open(hit: Hit) {
+    private suspend fun openHit(hit: Hit, citation: String) {
         val file = RagLibrary.fileFor(this, hit.bookId)
         val format = file?.let { withContext(Dispatchers.IO) { BookFiles.formatOf(it) } }
         if (file != null && (format == BookFormat.PDF || format == BookFormat.EPUB)) {
-            Log.i(TAG, "opening ${file.name}, ${file.path}, ${file.extension} at ${citation(hit)}")
-            BookViewerActivity.open(this, file, hit, citation(hit))
+            Log.i(TAG, "opening ${file.name}, ${file.path}, ${file.extension} at $citation")
+            BookViewerActivity.open(this, file, hit, citation)
         } else {
-            Log.i(TAG, "opening the stored text at ${citation(hit)}")
-            TextViewerActivity.open(this, hit, citation(hit))
+            Log.i(TAG, "opening the stored text at $citation")
+            TextViewerActivity.open(this, hit, citation)
         }
     }
 
@@ -344,11 +239,5 @@ class MainActivity : ComponentActivity() {
             BookFormat.HTML to listOf("html", "htm", "xhtml"), BookFormat.TEXT to listOf("txt", "md", "markdown"),
             BookFormat.CODE to emptyList(),
         )
-
-        /** The kind filter's entries: label, and the kind passed to search (null = everything, the default). */
-        private val KINDS = listOf("All" to null, "Books" to "book", "Papers" to "paper", "Contracts" to "contract", "Code" to "code")
-
-        /** The language filter's entries: label, and the language passed to search (null = every language). Code always matches. */
-        private val LANGUAGES = listOf("Any language" to null, "English" to "en", "Spanish" to "es")
     }
 }

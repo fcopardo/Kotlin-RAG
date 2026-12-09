@@ -47,31 +47,6 @@ object ModelSetup {
         return FirstRun.offer(rec, catalog, installed(context), online(context), ModelCatalog.needsMultilingual(languages))
     }
 
-    fun label(option: ModelOption): String = when (option) {
-        is ModelOption.Download -> "Download ${about(option.build)}, ${mb(option.build)} MB"
-        is ModelOption.Import -> "Use ${about(option.build)}: you download it"
-        is ModelOption.UseInstalled -> "Use ${about(option.build)}, already on this phone"
-        ModelOption.KeywordsOnly -> "Keyword search only, no model"
-    }
-
-    /** One line for the log and scripts: `download snowflake-arctic-embed2@onnx-int8` and so on. */
-    fun key(option: ModelOption): String = when (option) {
-        is ModelOption.Download -> "download ${option.build.storedName}"
-        is ModelOption.Import -> "import ${option.build.storedName}"
-        is ModelOption.UseInstalled -> "use ${option.build.storedName}"
-        ModelOption.KeywordsOnly -> "keywords"
-    }
-
-    /** The license line under an option: its name and terms. */
-    fun license(build: FilesSource): String = catalog.modelOf(build).license.let { "${it.id} license: ${it.termsUrl}" }
-
-    private fun about(build: FilesSource): String {
-        val m = catalog.modelOf(build)
-        return "${m.name} (${if (m.multilingual) "Spanish, English and more" else "English"})"
-    }
-
-    private fun mb(build: FilesSource) = (build.bytes + 500_000) / 1_000_000
-
     /** Makes [storedName]'s build the search model. */
     fun use(context: Context, storedName: String) {
         ModelChoice.choose(context, OnnxModels.ALL.first { it.storedName == storedName })
