@@ -1497,19 +1497,22 @@ changes.
 - **Search rework (query rewriting, re-ranking) comes after**, tuned once on the final models: weights and prompts
   tuned for the current English-only setup would not carry over.
 
-### 19.5 Where things stand and what's next (2026-12-08)
-- **Done:** Phases 10 and 11 (languages, evaluation sets, model choice), the model-file guard, and Phase 12 steps 0–7
-  (models in the app: catalog, downloads and imports, SentencePiece tokenizers, embeddinggemma on phones, first-run
-  choice, switching models in the background; §20). Work is on branch `feature/models` (pushed; `main` is at
-  70d34c9). The owner commits and pushes.
+### 19.5 Where things stand and what's next (2026-12-09)
+- **Done:** Phases 10 and 11 (languages, evaluation sets, model choice), the model-file guard, Phase 12 (models in
+  the app: catalog, downloads and imports, SentencePiece tokenizers, embeddinggemma on phones, first-run choice,
+  switching models in the background; §20; merged into `main`) and Phase 13 (the search rework, measured; §21): 230
+  evaluation questions with held-out halves and new floors; re-ranking, full dimensions and query rewriting all fell
+  short, so search is unchanged and query rewriting lives in the experimental `query-rewrite` module. Phase 13 is on
+  branch `feature/phase13`. The owner commits and pushes.
 - **Models now:** desktop default `embeddinggemma` through Ollama. Phones: the model the user chooses at first run
   from the catalog (`DefaultCatalog`): Apache downloads `snowflake-arctic-embed2@onnx-int8` (multilingual, large
   phones), `nomic-embed-text@onnx-int8`, `mxbai-embed-large`; embeddinggemma imported from files the user gets.
 - **Rules:** models are downloaded by their users from their source, never shipped in the repository, releases or
   CI artifacts (§19.4). Library tasks take absolute paths and no Android `Context`; Android pieces are thin bridges
   and runners (§20.1). The project targets devices and private networks, not a hosted service.
-- **Next:** Phase 12 step 8 (docs, release gate on both phones, including the picker import by hand), then the
-  search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **Next:** open. Still to do by hand from Phase 12: the picker import of embeddinggemma in the sample app. The
+  remaining search ideas (learned fusion weights from a still larger set, a faster multilingual re-ranker, a
+  stronger rewriting model) and the other §14 items wait on a decision.
 - **How work runs:** Claude plans, designs stub KDoc and locked tests, and delegates parts to the local Qwen
   (Qwen4-35B-A3B since 2026-12-08, §20.13; more of the work, docs included) through the Mac queue; each run in a
   clone with no history. Scripts and task lists in `.qwen-runs/` (local only); `.qwen-runs/HANDOFF.md` has the
@@ -1790,6 +1793,12 @@ read it; let the app create its folders first. A force-stop between commands kil
 Plan: a re-ranking stage after fusion (cross-encoder over the fused top N), optional query rewriting on the desktop,
 tuned on larger evaluation sets with held-out halves. Step 0 measures re-ranker candidates before any code.
 
+Outcome (2026-12-09): the evaluation sets grew to 230 questions with held-out halves (§21.2), and every lever fell
+short of the targets within the latency budget: re-rankers (§21.1, §21.4), full 768 dimensions (§21.2) and query
+rewriting (§21.3). Search is unchanged; steps 2–4 (re-ranking stage, ONNX cross-encoder, desktop wiring) and 6
+(phones) were dropped. Lasting results: the larger sets, `Evaluation.heldOut`, the new floors, the candidate dumps
+(`RAG_DUMP_CANDIDATES`) for measuring any later idea offline, and the `query-rewrite` module (§21.5).
+
 ### 21.1 Step 0: re-ranker candidates (2026-12-08)
 Candidates (Apache 2.0, ONNX int8, XLM-R or WordPiece tokenizers the project reads), downloaded at pinned revisions to
 `.qwen-runs/models/` (never committed): bge-reranker-v2-m3 (onnx-community, 571 MB), gte-multilingual-reranker-base
@@ -1849,3 +1858,10 @@ Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
 - Per set (best blend): hp6-es +1, en→es +1, es→en 0, *Compose* +1 or 0, *Art of War* +1 or +2. Short of the plan's
   targets at seconds per question on a desktop, much more on a phone. Together with §21.1 and §21.3: no re-ranking
   stage and no query rewriting in search; Phase 13 steps 2–4 and 6 are dropped.
+
+### 21.5 Step 7: docs and the release gate (2026-12-09)
+- Docs: README (status, module list), SPEC §19.5 and §21, `query-rewrite/README.md` (how to re-run the rewriting
+  measurement). `docs/ANDROID.md` needs no change: nothing on Android changed.
+- Gate: `./gradlew check` (with `checkRepositoryFiles`), the evaluation floors with Ollama and the books (all four
+  evaluation tests), and the Android goldens identical to `main`'s. No device run: the phase changed no library code
+  that runs on Android (`core` gained only `Evaluation.heldOut`, used by the tests).

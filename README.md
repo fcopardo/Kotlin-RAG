@@ -506,4 +506,8 @@ module should merge service files: `packaging.resources.merges += "META-INF/serv
 - **Done (Phase 12):** models in the app: a model catalog, downloads and imports checked by SHA-256,
   a first-run choice, the SentencePiece tokenizer plugin, `embeddinggemma` on phones, and switching
   models in the background (SPEC.md §20).
-- **Next:** the search rework (query rewriting, re-ranking), tuned on the chosen models.
+- **Done (Phase 13):** the search rework, measured: larger evaluation sets (230 questions) with held-out
+  halves and new floors. Re-ranking, full-dimension vectors and query rewriting were each measured and none
+  paid for itself, so search is unchanged; query rewriting is kept in the experimental `query-rewrite`
+  module (SPEC.md §21).
+- **Next:** open; the remaining ideas are in SPEC.md §14.
