@@ -32,9 +32,50 @@ interface QueryRewriter {
  * 2. Return its answer trimmed; null if that is empty, or if `complete` throws any exception.
  */
 class LlmRewriter(private val complete: (system: String, prompt: String, maxTokens: Int) -> String) : QueryRewriter {
-    override fun rewrites(query: String, n: Int): List<String> = TODO("part 5a")
+    private val listPrefix = Regex("^(?:\\d+[.)]|[-*•])\\s+")
 
-    override fun hypotheticalAnswer(query: String): String? = TODO("part 5a")
+    override fun rewrites(query: String, n: Int): List<String> {
+        if (n < 1) return emptyList()
+        val answer = try {
+            complete(REWRITE_SYSTEM, rewritePrompt(query, n), 60 * n)
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val seen = mutableSetOf<String>()
+        val result = mutableListOf<String>()
+        for (raw in answer.lines()) {
+            val line = clean(raw)
+            if (line.isEmpty() || line.endsWith(":") || isQuery(line, query)) continue
+            if (seen.add(line.lowercase())) result += line
+        }
+        return result.take(n)
+    }
+
+    override fun hypotheticalAnswer(query: String): String? {
+        val answer = try {
+            complete(HYDE_SYSTEM, hydePrompt(query), 150)
+        } catch (_: Exception) {
+            return null
+        }
+        val trimmed = answer.trim()
+        return if (trimmed.isEmpty()) null else trimmed
+    }
+
+    /** Trims a line, removes one leading number or bullet, one pair of surrounding quotes, and trims again. */
+    private fun clean(line: String): String = unquote(line.trim().replaceFirst(listPrefix, "")).trim()
+
+    /** Removes one pair of surrounding quotes when the text both starts and ends with `"…"`, `“…”` or `'…'`. */
+    private fun unquote(text: String): String {
+        if (text.length < 2) return text
+        val quoted = (text.first() == '"' && text.last() == '"') ||
+            (text.first() == '\u201C' && text.last() == '\u201D') ||
+            (text.first() == '\'' && text.last() == '\'')
+        return if (quoted) text.substring(1, text.length - 1) else text
+    }
+
+    /** True when [line] equals [query] ignoring case, surrounding spaces and a trailing `?`. */
+    private fun isQuery(line: String, query: String): Boolean =
+        line.trim().trimEnd('?').trimEnd().equals(query.trim().trimEnd('?').trimEnd(), ignoreCase = true)
 
     companion object {
         const val REWRITE_SYSTEM = "You rewrite search questions. Answer with the rewrites only, one per line, " +

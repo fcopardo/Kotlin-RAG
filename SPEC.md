@@ -1825,3 +1825,25 @@ Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
   held-out 94 vs 92 of 116 (*Compose* +1, *Art of War* +1); no set loses a question; MRR drops slightly on the two
   cross-language held-out halves. It costs 50% more vector storage and scanning, and re-embedding every library.
   Short of the plan's targets; kept in mind, not adopted.
+
+### 21.3 Step 5: query rewriting on the desktop (2026-12-09)
+- `LlmRewriter` (core, pure; Qwen 4's implementation): llama3.2:3b through Ollama writes 3 rewrites and a short
+  hypothetical answer (HyDE) for each question; each is searched (hybrid, 512 dimensions) and the lists are fused by
+  RRF, the variants weighted 0.5 or 1 against the original. Measured from candidate dumps (`p13-rewrite.py`).
+- Median generation time per question on the Mac: rewrites 666 ms, hypothetical answer 1,349 ms (before the extra
+  searches). A phone would be several times slower.
+- Questions found, tuning / held-out (of 114 / 116): original 89 / 92; rewrites 0.5: 88 / 92; rewrites 1: 89 / 90;
+  hyde 0.5: 91 / 91; hyde 1: 93 / 89; both 0.5: 90 / 94; both 1: 91 / 94; rewrites 0.5 + hyde 1: 92 / 92.
+- The best variant (both, 0.5) gains 1 + 2 questions, but loses an es→en question (held-out 7 → 6) and a *Compose*
+  question; Spanish paraphrases gain one held-out question and none in tuning. Gains and losses swap between halves,
+  so most of the movement is noise. Short of the plan's targets (Spanish and cross-language +2, *Compose* +2, no
+  losses) at a cost of about 2 s per question. Not adopted; `LlmRewriter` stays in core, unused by default.
+
+### 21.4 gte re-ranker on the larger sets (2026-12-09)
+- gte-multilingual-reranker-base over the top 10 or 20 fused hits (512 dimensions), blended with the fused order by
+  RRF, all 230 questions (`p13-blend.py`, now reporting the halves). Median 2.7–5.6 s per question on the Mac.
+- Questions found, tuning / held-out (of 114 / 116): today 89 / 92; best blends (RRF 1.0 over 10, or 0.5 over 20)
+  91 / 95; replacing the order over 10: 89 / 97 but MRR drops on *Compose* and code; over 20 it loses questions.
+- Per set (best blend): hp6-es +1, en→es +1, es→en 0, *Compose* +1 or 0, *Art of War* +1 or +2. Short of the plan's
+  targets at seconds per question on a desktop, much more on a phone. Together with §21.1 and §21.3: no re-ranking
+  stage and no query rewriting; Phase 13 steps 2–4 are dropped.
