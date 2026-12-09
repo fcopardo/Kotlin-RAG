@@ -9,6 +9,7 @@ import rag.index.UnitKind
 import rag.language.DocumentLanguages
 import rag.language.KeywordAnalysis
 import rag.language.LanguageDetector
+import rag.structure.BoilerplateChapters
 import rag.summarize.BookSubject
 import rag.summarize.Subjects
 import java.time.Instant
@@ -65,6 +66,8 @@ data class StoredUnit(
     val pageEnd: Int,
     val title: String?,
     val isCode: Boolean,
+    /** Chapters only: a title page, imprint, colophon, copyright page or license (SPEC §22). */
+    val boilerplate: Boolean = false,
 ) {
     /** The unit key (SPEC §6.1), rebuilt from the stored parts. */
     val key: String
@@ -115,7 +118,7 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
         // SPEC §7: phases 1-5 are schema version 1; EPUB is 2; summaries are 3; several models per book are 4;
         // book subjects and vectors are 5 (new tables only, created above); the document kind is 6 (§18.3);
         // code projects' files are 7 (§18.3, a new table only); the document language is 8 (§19.4); keyword tables for
-        // languages other than English are 9 (§19.4).
+        // languages other than English are 9 (§19.4); the chapter boilerplate flag is 10 (§22).
         db.execute("PRAGMA user_version = $SCHEMA_VERSION")
     }
 
@@ -165,6 +168,20 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
                     update("DELETE FROM ${suffix}_fts WHERE rowid IN (SELECT id FROM unit WHERE book_id = ? AND kind = ?)", id, kind)
                     batch("INSERT INTO ${suffix}_fts_x(rowid, text) VALUES (?, ?)",
                         units.map { (u, s, e) -> listOf(u, KeywordAnalysis.indexText(text.substring(s, e + 1), language)) })
+                }
+            }
+        }
+        // Version 9 → 10 (SPEC §22): the chapter boilerplate flag. Existing books' chapters are flagged by title (D2);
+        // flags from an EPUB's markup (D1) come when the book is indexed again. Only books: never papers, contracts, code.
+        if ("boilerplate" !in columns("unit")) transaction {
+            update("ALTER TABLE unit ADD COLUMN boilerplate INTEGER NOT NULL DEFAULT 0")
+            val books = query("SELECT id FROM book WHERE kind = ? ORDER BY id", DocumentKinds.BOOK.name) { it.long(1) }
+            for (id in books) {
+                val chapters = query("SELECT id, title FROM unit WHERE book_id = ? AND kind = 'c' AND ordinal >= 1 ORDER BY ordinal", id) {
+                    it.long(1) to it.string(2).orEmpty()
+                }
+                chapters.forEachIndexed { i, (unitId, title) ->
+                    if (BoilerplateChapters.byTitle(title, i, chapters.size)) update("UPDATE unit SET boilerplate = 1 WHERE id = ?", unitId)
                 }
             }
         }
@@ -292,10 +309,10 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
         val ids = LongArray(records.size) { base + it + 1 }
         batch(
             """INSERT INTO unit(id, book_id, kind, hash, occurrence, chapter, parent_id, ordinal, char_start, char_end,
-               page_start, page_end, title, is_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               page_start, page_end, title, is_code, boilerplate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             records.mapIndexed { i, r ->
                 listOf(ids[i], bookId, r.kind.code.toString(), hashToLong(r.hash), r.occurrence, r.chapter, r.parentIndex?.let { ids[it] },
-                    r.ordinal, r.start, r.end, r.pageStart, r.pageEnd, r.title, if (r.isCode) 1 else 0)
+                    r.ordinal, r.start, r.end, r.pageStart, r.pageEnd, r.title, if (r.isCode) 1 else 0, if (r.boilerplate) 1 else 0)
             },
         )
         // English, undetermined text and code: the porter tables, as before. Other languages: the "_x" tables, with
@@ -313,6 +330,10 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
     fun units(bookId: Long, kind: UnitKind? = null): List<StoredUnit> =
         if (kind == null) query("SELECT * FROM unit WHERE book_id = ? ORDER BY id", bookId, mapper = ::storedUnit)
         else query("SELECT * FROM unit WHERE book_id = ? AND kind = ? ORDER BY id", bookId, kind.code.toString(), mapper = ::storedUnit)
+
+    /** Numbers of a book's boilerplate chapters (SPEC §22); empty for a book without any. */
+    fun boilerplateChapters(bookId: Long): Set<Int> =
+        query("SELECT ordinal FROM unit WHERE book_id = ? AND kind = 'c' AND boilerplate = 1", bookId) { it.int(1) }.toSet()
 
     fun unit(id: Long): StoredUnit? = query("SELECT * FROM unit WHERE id = ?", id, mapper = ::storedUnit).firstOrNull()
 
@@ -642,10 +663,11 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
         r.long("id"), r.long("book_id"), UnitKind.of(r.string("kind")!!.single()), longToHash(r.long("hash")),
         r.int("occurrence"), r.intOrNull("chapter"), r.longOrNull("parent_id"), r.int("ordinal"), r.int("char_start"),
         r.int("char_end"), r.int("page_start"), r.int("page_end"), r.string("title"), r.int("is_code") == 1,
+        r.int("boilerplate") == 1,
     )
 
     companion object {
-        const val SCHEMA_VERSION = 9
+        const val SCHEMA_VERSION = 10
 
         /**
          * Every book column except `text`: reading a book row must not pull the whole book off disk
@@ -734,7 +756,8 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
               page_start INTEGER NOT NULL,
               page_end INTEGER NOT NULL,
               title TEXT,
-              is_code INTEGER NOT NULL DEFAULT 0
+              is_code INTEGER NOT NULL DEFAULT 0,
+              boilerplate INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS unit_hash ON unit(hash);
             CREATE INDEX IF NOT EXISTS unit_parent ON unit(parent_id, ordinal);

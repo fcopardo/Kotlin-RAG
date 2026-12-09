@@ -37,7 +37,13 @@ data class LevelInfo(val root: String, val section: String, val passage: String,
 data class SubjectInfo(val subject: String, val weight: String)
 
 @Serializable
-data class ChapterInfo(val number: Int, val title: String, val pages: String)
+data class ChapterInfo(
+    val number: Int,
+    val title: String,
+    val pages: String,
+    /** A title page, imprint, colophon, copyright page or license (SPEC §22): searched at front-matter weight. */
+    val boilerplate: Boolean = false,
+)
 
 /** One page of a chapter's text; [nextOffset] is null on the last one. */
 @Serializable
@@ -134,7 +140,7 @@ class RagService(
         val book = requireBook(bookId)
         val labels = store.pageLabels(bookId)
         return store.units(bookId, UnitKind.CHAPTER).map { c ->
-            ChapterInfo(c.ordinal, c.title.orEmpty(), pages(book.pageKind, labels, c.pageStart, c.pageEnd))
+            ChapterInfo(c.ordinal, c.title.orEmpty(), pages(book.pageKind, labels, c.pageStart, c.pageEnd), c.boilerplate)
         }
     }
 

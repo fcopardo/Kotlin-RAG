@@ -117,4 +117,36 @@ class MigrationTest {
         // Opening again is a no-op.
         SqliteStore(path).use { assertEquals(emptyList<ProjectFile>(), it.projectFiles(before.second)) }
     }
+
+    @Test
+    fun `a version 9 database gains the chapter boilerplate flag, set by title for books only`(@TempDir dir: File) {
+        val path = File(dir, "v9.db").path
+        val se = File("src/test/resources/epub/sun-tzu_the-art-of-war_lionel-giles.epub")
+        val pg = File("src/test/resources/epub/pg132.epub")
+        val (seId, pgId) = SqliteStore(path).use { store ->
+            val ids = Indexer(store).index(se).bookId to Indexer(store).index(pg).bookId
+            assertEquals(setOf(1, 2, 26, 27), store.boilerplateChapters(ids.first), "a fresh index stores the flags")
+            assertEquals(setOf(23), store.boilerplateChapters(ids.second))
+            ids
+        }
+        val unitsBefore = SqliteStore(path).use { store -> store.units(seId).map { it.copy(boilerplate = false) } }
+        // Back to the version 9 shape: no boilerplate column. The Gutenberg book becomes a contract: never classified.
+        SqlDriver.default().open(path).use { s ->
+            s.execute("ALTER TABLE unit DROP COLUMN boilerplate")
+            s.execute("UPDATE book SET kind = 'contract' WHERE id = $pgId")
+            s.execute("PRAGMA user_version = 9")
+        }
+
+        SqliteStore(path).use { store ->
+            // By title: the Standard Ebooks titles match at the edges, so the same four chapters.
+            assertEquals(setOf(1, 2, 26, 27), store.boilerplateChapters(seId))
+            assertEquals(emptySet(), store.boilerplateChapters(pgId), "not a book: not classified")
+            assertEquals(unitsBefore, store.units(seId).map { it.copy(boilerplate = false) }, "nothing else changed")
+            assertEquals(listOf("Titlepage", "Imprint", "Colophon", "Uncopyright"),
+                store.units(seId, rag.index.UnitKind.CHAPTER).filter { it.boilerplate }.map { it.title })
+            assertEquals(SqliteStore.SCHEMA_VERSION, store.db.query("PRAGMA user_version") { it.int(1) }.single())
+        }
+        // Opening again is a no-op.
+        SqliteStore(path).use { assertEquals(setOf(1, 2, 26, 27), it.boilerplateChapters(seId)) }
+    }
 }

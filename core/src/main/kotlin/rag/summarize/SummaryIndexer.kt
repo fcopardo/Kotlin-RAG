@@ -41,8 +41,9 @@ class SummaryIndexer(
         val title = book.title ?: "Untitled"
         val bookUnit = store.units(bookId, UnitKind.BOOK).single()
         val chapters = store.units(bookId, UnitKind.CHAPTER).sortedBy { it.ordinal }
-        // Front matter (chapter 0) is left out unless it is the only chapter.
-        val selected = chapters.filter { it.ordinal > 0 }.ifEmpty { chapters }
+        // Front matter (chapter 0) and boilerplate chapters (SPEC §22) are left out, unless nothing else is left.
+        val selected = chapters.filter { it.ordinal > 0 && !it.boilerplate }
+            .ifEmpty { chapters.filter { it.ordinal > 0 } }.ifEmpty { chapters }
 
         val chapterSummaries = selected.mapNotNull { chapter ->
             val paragraphs = store.children(chapter.id).map {

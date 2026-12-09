@@ -217,4 +217,23 @@ class EpubBookSourceTest {
 
         assertEquals("Untitled Book", b.title)
     }
+
+    @Test
+    fun `boilerplate chapters from the book's markup anywhere, from titles only at the edges (SPEC 22)`() {
+        val docs = listOf(
+            Doc("imprint.xhtml", "<h1>Imprint</h1><p>Published by Test Press.</p>"),
+            Doc("preface.xhtml", """<section epub:type="preface"><h1>Preface</h1><p>Why this book.</p></section>"""),
+        ) + (1..4).map { Doc("ch$it.xhtml", "<h1>Chapter $it</h1><p>Text of chapter $it.</p>") } + listOf(
+            Doc("about.xhtml", """<section role="doc-colophon"><h1>About this edition</h1><p>Set in Garamond.</p></section>"""),
+            Doc("colophon-middle.xhtml", "<h1>Colophon</h1><p>A chapter that happens to be called Colophon.</p>"),
+        ) + (5..7).map { Doc("ch$it.xhtml", "<h1>Chapter $it</h1><p>Text of chapter $it.</p>") }
+        val toc = listOf(Toc("Imprint", "imprint.xhtml"), Toc("Preface", "preface.xhtml")) +
+            (1..4).map { Toc("Chapter $it", "ch$it.xhtml") } +
+            listOf(Toc("About this edition", "about.xhtml"), Toc("Colophon", "colophon-middle.xhtml")) +
+            (5..7).map { Toc("Chapter $it", "ch$it.xhtml") }
+        val b = read(epub { TestEpubs.build(it, docs, toc) })
+
+        assertEquals(listOf("Imprint", "About this edition"), b.chapters.filter { it.boilerplate }.map { it.title })
+        assertEquals(b.chapters.map { it.boilerplate }, b.segments.map { it.chapter.boilerplate }, "segments carry the flag")
+    }
 }

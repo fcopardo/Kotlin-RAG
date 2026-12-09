@@ -510,4 +510,7 @@ module should merge service files: `packaging.resources.merges += "META-INF/serv
   halves and new floors. Re-ranking, full-dimension vectors and query rewriting were each measured and none
   paid for itself, so search is unchanged; query rewriting is kept in the experimental `query-rewrite`
   module (SPEC.md §21).
-- **Next:** open; the remaining ideas are in SPEC.md §14.
+- **Done (Phase 14):** boilerplate chapters (title pages, imprints, colophons, copyright pages, the
+  Project Gutenberg license) found from an EPUB's own markup or by title, searched at front-matter
+  weight, left out of summaries, and marked in chapter lists (SPEC.md §22).
+- **Next:** multiplatform groundwork; the other open ideas are in SPEC.md §14.

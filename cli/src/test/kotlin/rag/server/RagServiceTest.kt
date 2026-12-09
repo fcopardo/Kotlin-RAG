@@ -76,4 +76,11 @@ class RagServiceTest {
         assertFailsWith<IllegalArgumentException> { service.search(" ") }
         assertFailsWith<IllegalArgumentException> { service.search("bikes", k = 0) }
     }
+
+    @Test
+    fun `the chapter list carries the boilerplate flag (SPEC 22)`() {
+        assertEquals(listOf(false, false, false, false), service.chapters(bookId).map { it.boilerplate })
+        store.db.execute("UPDATE unit SET boilerplate = 1 WHERE book_id = $bookId AND kind = 'c' AND ordinal = 3")
+        assertEquals(listOf(false, false, false, true), service.chapters(bookId).map { it.boilerplate })
+    }
 }

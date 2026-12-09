@@ -187,7 +187,7 @@ Built per chapter from the existing paragraphs. No re-parsing.
    - If those summaries are more than 2,500 tokens together, they're first reduced in groups of at most 12 into **group** summaries (at most 150 words each). This repeats until they fit.
    - In *Jetpack Compose internals*, "4. Compose UI" (about 26k tokens, ~18 sections) needs one group level.
    - A chapter with a single section gets its chapter summary straight from the paragraphs; there's no separate section summary.
-4. **Book summary:** at most **250 words**, made from the chapter summaries in order. Front matter is left out unless it is the only chapter.
+4. **Book summary:** at most **250 words**, made from the chapter summaries in order. Front matter and boilerplate chapters (§22) are left out unless nothing else is left.
 
 Every summary records the span of book text it covers (`char_start`–`char_end`) and its pages. That's what makes summary hits citable.
 
@@ -301,6 +301,7 @@ CREATE TABLE unit (
   page_end    INTEGER NOT NULL,
   title       TEXT,                        -- chapters only
   is_code     INTEGER NOT NULL DEFAULT 0,  -- paragraphs only: 1 for a code listing
+  boilerplate INTEGER NOT NULL DEFAULT 0,  -- chapters only: title page, imprint, colophon, copyright page, license (§22)
   -- no text column (offsets into book.text) and no key column (keys are derived, §6.1)
 );
 CREATE INDEX unit_hash   ON unit(hash);          -- master record
@@ -442,7 +443,7 @@ data class ChapterRef(val number: Int, val title: String, val pageStart: Int, va
      - **Why:** when summary hits took passage slots, *Compose* hybrid recall@5 fell from 0.80 to 0.70 (paraphrases 0.56 → 0.33).
      - No single summary weight fixed it: weights that restored recall (≤ 0.7) pushed the chapter and book summaries out of the top 3, and capping at 1 summary hit lost the book summary.
      - Adding them instead keeps passage recall exactly as without summaries (passage scores don't depend on the summary list): 0.80 with summaries, measured.
-   - **Front matter is down-weighted:** a front-matter (chapter 0) paragraph's fused score is multiplied by **0.5**. Copyright pages, "for sale at…" and dedications match generic questions ("what does this book cover") and buried the book summary at #5. With 0.5 it's #2, after the Prelude's chapter summary. Any factor from 0.3 to 0.7 gave the same top 3; 0.5 is the middle. The evaluation sets are unchanged by it (*Compose* 0.80, *Art of War* 0.75 and 0.65).
+   - **Front matter is down-weighted:** a front-matter (chapter 0) paragraph's fused score is multiplied by **0.5**. Copyright pages, "for sale at…" and dedications match generic questions ("what does this book cover") and buried the book summary at #5. With 0.5 it's #2, after the Prelude's chapter summary. Any factor from 0.3 to 0.7 gave the same top 3; 0.5 is the middle. The evaluation sets are unchanged by it (*Compose* 0.80, *Art of War* 0.75 and 0.65). Since Phase 14, paragraphs of boilerplate chapters get the same factor (§22).
 5. **Closest phrase:** for each paragraph hit, the phrase with the best BM25 in `phrase_fts` limited to that paragraph's children. If no phrase matches lexically, which is common for vector-only hits, embed that paragraph's phrases on the fly and pick the one most similar to the query. For v1, phrase vectors are not stored.
    - For a `SUMMARY` hit, use the best paragraph inside the summary's span: the best BM25 paragraph whose offsets fall in `char_start..char_end`, else the span's first paragraph. Then take that paragraph's closest phrase as above.
    - Unit text comes from the cached book text by offsets. Only the books in the results are loaded, and an LRU cache holds at most 2 books.
@@ -690,13 +691,12 @@ For comparison, float32 vectors at 768 dimensions are about 5.1 MB, and a copy o
 
 ## 14. Open questions (defaults apply unless changed)
 - Locale: default `en`, set with `--locale`. Since Phase 7 step 5, sentence splitting uses fixed, language-neutral rules (§5.5), so the locale no longer changes it.
-- Phone embedding model: decided and built 2026-10-15 (§15.9). Phones with ≥ 6 GB of RAM use `mxbai-embed-large` int8; smaller ones use `nomic-embed-text` int8, stored as `nomic-embed-text@onnx-int8`.
+- Phone embedding model: since Phase 12 the user chooses the phone's model at first run from the catalog (§20); the RAM-based default of §15.9 is the recommendation, not a fixed choice.
 - Heading lines are kept as separate one-line paragraphs, not merged into the next paragraph. Default: keep. They are still embedded, and the chapter-title prefix duplicates them, which is harmless.
-- Embedding model: default `mxbai-embed-large` (decided 2026-10-14). Candidates still to evaluate: `embeddinggemma` (built for on-device use, relevant to §15), `bge-m3` and `snowflake-arctic-embed2` (multilingual).
-- Grow the evaluation set (more books, more questions) before tuning anything finer than one question in 20.
-- Query expansion (e.g. a small local LLM rewriting the question) for the remaining paraphrase misses; it costs one generation per query.
-- **Boilerplate chapters outside front matter:** front matter (chapter 0) is down-weighted (§8.3). EPUB boilerplate that comes as its own TOC chapter isn't: Standard Ebooks' "Titlepage", "Imprint", "Colophon" and "Uncopyright", and Gutenberg's license. Candidates: a title list, or treating tiny leading/trailing chapters as front/back matter.
-- **Fusion beyond RRF:** agreement and rare-term gates were tried and rejected (§8.3). What's left needs signals the index doesn't have yet: a cross-encoder re-ranker (a small model scoring query–paragraph pairs) or learned weights from a much larger evaluation set. Both cost more than they're likely to gain at 60 questions.
+- Embedding model: the desktop default is `embeddinggemma` since Phase 11 (§19.4); `bge-m3` and `snowflake-arctic-embed2` were evaluated there.
+- Grow the evaluation set: done in Phase 13, 230 questions with tuning and held-out halves (§21.2); grow again before tuning anything finer.
+- Query expansion: measured in Phase 13 and not adopted (about 2 s per question for 1–2 questions in 230); kept in the experimental `query-rewrite` module (§21.3).
+- **Fusion beyond RRF:** agreement and rare-term gates were tried and rejected (§8.3); cross-encoder re-rankers were measured in Phase 13 and fell short of the targets within the latency budget (§21.1, §21.4). Learned weights still need a much larger evaluation set.
 - **OCR text layers** (e.g. CtCI) carry recognition errors: `ot` for `of`, `II` for `//`, `�`. Possible later steps: report an OCR-quality score at index time, and treat lines that are only dot leaders plus `pg N` (CtCI's printed cross-references) as noise.
 - **Code without line numbers** (Kotlin for Android Developers, CtCI) stays prose paragraphs. Detecting it would need layout cues such as a monospaced font, through PDFBox's text positions. EPUB marks code explicitly (§16.3).
 - Store phrase vectors (instead of computing them at query time) if the cost of finding the closest phrase shows up in profiling. Deferred.
@@ -1865,3 +1865,78 @@ Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
 - Gate: `./gradlew check` (with `checkRepositoryFiles`), the evaluation floors with Ollama and the books (all four
   evaluation tests), and the Android goldens identical to `main`'s. No device run: the phase changed no library code
   that runs on Android (`core` gained only `Evaluation.heldOut`, used by the tests).
+
+## 22. Boilerplate chapters (Phase 14, 2026-12-09)
+
+A book's title page, imprint, colophon, copyright page and license are boilerplate chapters. Phase 14 gives them the
+front-matter treatment: their paragraphs are searched at the front-matter weight (§8.3), they get no summaries and no
+place in the subject prompt, and they are flagged in `rag structure`, `list_chapters` and the HTTP chapter list. They
+stay searchable, and chapter numbers, unit keys and citations are unchanged.
+
+### 22.1 Decisions
+- **The book's markup first (EPUB):** a chapter is boilerplate when it starts exactly where a spine document starts
+  whose `body` (or the `body`'s first element child, when that is a `section`, `article` or `div`) declares a type in
+  `BoilerplateChapters.TYPES` (`epub:type`, or a DPUB-ARIA `role` without its `doc-` prefix): `titlepage`,
+  `halftitlepage`, `cover`, `imprint`, `colophon`, `copyright-page`. Reason: the publisher's own labels are exact;
+  Standard Ebooks and many EPUB 3 publishers write them.
+- **Titles second, only at the edges:** a chapter whose normalized title is in `BoilerplateChapters.TITLES` is
+  boilerplate when it is among the first or last 3 (`EDGE`) numbered chapters. The normalization: the text after the
+  last `›`, no `™`/`®`, lowercase, every run of whitespace becomes one space, no leading or trailing characters that
+  are not letters or digits. The titles, English: `titlepage`, `title page`, `half title`, `imprint`, `colophon`,
+  `copyright`, `copyright page`, `uncopyright`, `legal notice`, `the full project gutenberg license`,
+  `project gutenberg license`; Spanish: `créditos`, `página de créditos`, `derechos de autor`, `aviso legal`. Reason:
+  covers EPUB 2 and PDF, which have no markup; the edge rule keeps a real chapter called "Imprint" or "Copyright" in
+  the middle of a book.
+- **Books only:** only the EPUB and PDF book sources call `Chapters.markBoilerplate`; papers, contracts and code are
+  never classified (a contract's "Copyright" clause is content).
+- **Never content-like matter:** prefaces, forewords, introductions, dedications, epigraphs, bibliographies, endnotes
+  and indexes are never boilerplate, even when typed `frontmatter` or `backmatter`.
+- **Same treatment as front matter:** `Searcher` multiplies the fused score of paragraphs in boilerplate chapters by
+  the front-matter weight (0.5, `--front-matter-weight`, §8.3); `SummaryIndexer` leaves them out unless nothing else
+  is left; `SubjectIndexer` leaves their titles out of the prompt.
+- **Chapter 0 is not marked:** it is front matter, already down-weighted.
+- **Stored as a chapter flag:** `unit.boilerplate` (chapters only), schema version 10. The migration flags existing
+  book chapters by title (the edge rule); flags from an EPUB's markup come when the book is indexed again.
+
+### 22.2 Where it lives
+- `BoilerplateChapters` (core, pure): the rules `normalize`, `byTitle`, `byTypes`.
+- `Chapters.markBoilerplate`: applies them to a book's chapters; chapter 0 is never marked.
+- `EpubPackage.structuralTypes`: the `epub:type` and `role` values of a spine document's `body` (and its first
+  `section`, `article` or `div` child).
+- `EpubBookSource`: passes the typed documents' start offsets. `PdfBookSource`: none (a PDF has no markup).
+- `SqliteStore`: `unit.boilerplate`, `boilerplateChapters(bookId)`, `StoredUnit.boilerplate`.
+- `Searcher`: `downWeightFrontMatter` puts their paragraphs at the front-matter weight (§8.3).
+- `SummaryIndexer`: no summaries for them, and they stay out of the book summary.
+- `SubjectIndexer`: their titles stay out of the subject prompt.
+- `StructureReport`: `  (boilerplate)` after the section line in text; the `boilerplate` field in JSON only when true.
+- `ChapterInfo.boilerplate`: the flag in `list_chapters` and the HTTP chapter list (§17).
+
+### 22.3 The fixtures
+- Standard Ebooks' *The Art of War*: Titlepage, Imprint (chapters 1–2), Colophon, Uncopyright (26–27) are flagged, by
+  their markup and by title; the preface, introduction, bibliography and endnotes are not.
+- Gutenberg's pg132: "THE FULL PROJECT GUTENBERG™ LICENSE" (chapter 23) is flagged, by title (EPUB 2, no markup).
+- Measured before the change (Phase 13 dumps): boilerplate appeared twice in 600 *Art of War* hits (top 20 of 30
+  questions), at ranks 16 and 20, never in a top 5; the evaluation scores were not expected to move.
+
+### 22.4 Release gate (2026-12-09)
+- `./gradlew check` green, with `checkRepositoryFiles`. New tests: `BoilerplateChaptersTest` (7), `ChaptersBoilerplateTest`
+  (6), `EpubStructuralTypesTest` (4), one each in `EpubBookSourceTest`, `EpubFixturesTest`, `MigrationTest`,
+  `SummaryIndexerTest`, `SubjectIndexerTest`, `StructureReportTest`, `RagServiceTest`, and `BoilerplateWeightTest` (2).
+- Evaluation floors hold on every set with Ollama and the local books (multilingual 4 tests, documents 6, code 5, EPUB
+  1, none skipped). *Art of War* candidate dump at 512 dimensions: 26 of 30 found in the top 5, as before; no
+  question's top 5 changed; the two boilerplate hits (ranks 16 and 20) left the top 20.
+- A version-9 database indexed by `main`'s CLI opens with the new CLI, migrates to version 10 and flags Titlepage,
+  Imprint, Colophon, Uncopyright and the Gutenberg license by title.
+- Broad questions on the Standard Ebooks fixture (lexical, top 10): with the weight, content and endnotes come first for
+  "may I copy or share this book", "public domain" and "typeface cover painting"; the uncopyright, imprint and
+  colophon stay in the top 10. A query that names the publisher ("Standard Ebooks") still finds the imprint first.
+- Android goldens against `main`'s: the chapter lists gain `[boilerplate]`, and the search lines change only where a
+  hit was a paragraph of the *Art of War* title page (its short paragraphs won fake-model queries); unit keys are
+  unchanged.
+- Device tests (`.qwen-runs/checks/p14-gate-device.sh`, without the download test): Pixel 8a (Android 17), all 30
+  instrumented tests pass in 211 s, including the goldens with the boilerplate flags; Lenovo TB321FU (Android 16), all
+  30 pass in 114 s.
+- Parts written by Qwen 4 (all first runs): `BoilerplateChapters`, `Chapters.markBoilerplate`,
+  `EpubPackage.structuralTypes`, `Searcher.downWeightFrontMatter`, and this section's first draft (§22–22.3 and the
+  §5.7, §7, §8.3, §14 edits). Claude: the stubs, KDoc and tests, the EPUB and PDF wiring, the store and migration,
+  summaries and subjects, the reports, README.

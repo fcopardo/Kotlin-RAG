@@ -9,9 +9,12 @@ import rag.structure.Segmenter
 @Serializable
 data class StructureUnit(val where: String, val chars: Int, val tokens: Int, val text: String, val pieces: Int = 1)
 
-/** One stored section (`c` unit): its title, where it starts, and its passages. */
+/**
+ * One stored section (`c` unit): its title, where it starts, and its passages. [boilerplate]: a book's title page,
+ * imprint, colophon, copyright page or license (SPEC §22); left out of the JSON when false.
+ */
 @Serializable
-data class StructureSection(val title: String, val where: String, val units: List<StructureUnit>)
+data class StructureSection(val title: String, val where: String, val units: List<StructureUnit>, val boilerplate: Boolean = false)
 
 /** What `rag index` would store for one document, without storing it. */
 @Serializable
@@ -43,7 +46,7 @@ data class Structure(
  * 2. One [StructureSection] per segmented chapter, in order, titled with the chapter title. Its `where`: for
  *    `PageKind.FILE`, the page label of the chapter's first page (the file's path); otherwise
  *    `citation(kind, startLabel, endLabel)` over the chapter's page range, with kind = the page kind's name
- *    in lowercase (`citation` is in `Main.kt`).
+ *    in lowercase (`citation` is in `Main.kt`). Its `boilerplate` is the chapter's flag (SPEC §22).
  * 3. Passages are the chapter's paragraphs. Consecutive paragraphs inside the same explicit block
  *    (`book.book.blocks`: one function each) become ONE unit with `pieces` = how many there are; any other
  *    paragraph is a unit with `pieces` = 1. A unit's `chars` = end − start + 1 of the whole span; `tokens` =
@@ -59,7 +62,7 @@ data class Structure(
  * - only when `filesRead` is not null: `files: <read> read, <n> skipped`, then, when n > 0, ` (` + one
  *   `<count> <reason>` per reason (the text after the last `: ` of each skipped entry), most frequent first and
  *   by reason on ties, joined by `, ` + `)`;
- * - when [depth] ≥ 1, per section: two spaces, `<title>  [<where>]`; when [depth] ≥ 2, under it per unit: four
+ * - when [depth] ≥ 1, per section: two spaces, `<title>  [<where>]`, plus `  (boilerplate)` for a boilerplate section; when [depth] ≥ 2, under it per unit: four
  *   spaces, `<where>  <chars> chars  <tokens> tok  <text>`, plus `  → <pieces> pieces` when pieces > 1;
  * - `totals: <sections> <section>s, <units> <passage>s, <fragments> <fragment>s, <warnings> warnings`, where
  *   units counts units (a split function once);
@@ -106,7 +109,7 @@ object StructureReport {
             val c = seg.chapter
             val where = if (book.pageKind == PageKind.FILE) book.book.pageLabel(c.pageStart)
                 else citation(book.pageKind.name.lowercase(), book.book.pageLabel(c.pageStart), book.book.pageLabel(c.pageEnd))
-            StructureSection(c.title, where, buildUnits(book, seg.paragraphs, nl))
+            StructureSection(c.title, where, buildUnits(book, seg.paragraphs, nl), c.boilerplate)
         }
     }
 
@@ -215,7 +218,9 @@ object StructureReport {
                     .append(section.title)
                     .append("  [")
                     .append(section.where)
-                    .append("]\n")
+                    .append(']')
+                if (section.boilerplate) sb.append("  (boilerplate)")
+                sb.append('\n')
 
                 // Units (depth >= 2)
                 if (depth >= 2) {

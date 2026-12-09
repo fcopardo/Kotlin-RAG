@@ -171,4 +171,21 @@ class SummaryIndexerTest {
 
         assertEquals(MatchType.EXACT_PARAGRAPH, first.matchType)
     }
+
+    @Test
+    fun `boilerplate chapters get no summaries and stay out of the book summary (SPEC 22)`() {
+        val file = File("src/test/resources/epub/sun-tzu_the-art-of-war_lionel-giles.epub")
+        val bookId = Indexer(store).index(file).bookId
+        val summarizer = FakeSummarizer()
+        SummaryIndexer(store, summarizer).summarize(bookId)
+
+        val chapters = store.units(bookId, UnitKind.CHAPTER)
+        val boilerplate = chapters.filter { it.boilerplate }
+        assertEquals(listOf("Titlepage", "Imprint", "Colophon", "Uncopyright"), boilerplate.map { it.title })
+        val summarized = store.summaries(bookId).map { it.unitId }.toSet()
+        assertTrue(boilerplate.none { it.id in summarized }, "no summaries for boilerplate chapters")
+        assertTrue(chapters.filterNot { it.boilerplate }.all { it.id in summarized }, "every other chapter is summarized")
+        val book = summarizer.tasks.single { it.level == SummaryLevel.BOOK }
+        assertTrue(book.inputs.none { input -> boilerplate.any { input.startsWith("${it.title}:") } }, book.inputs.toString())
+    }
 }
