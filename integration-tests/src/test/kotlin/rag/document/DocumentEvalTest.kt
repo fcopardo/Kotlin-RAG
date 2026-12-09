@@ -126,6 +126,7 @@ class DocumentEvalTest {
         // Every kind is scored before any floor is checked, so a run with another model reports them all.
         val scores = kinds.map { k ->
             k.store.books().forEach { Indexer(k.store).embed(it.id, embedder, embedDim = rag.evalDim(embedder)) }
+            rag.CandidateDump.write(k.name, Searcher(k.store, embedder), k.questions)
             val s = Evaluation.summarize(Evaluation.run(Searcher(k.store, embedder), k.questions, listOf(Mode.LEXICAL, Mode.VECTOR, Mode.HYBRID)), k = 5)
                 .associateBy { it.mode }
             s.values.forEach { println("${k.name} eval ${it.mode}: recall@5 %.2f MRR %.2f %s".format(it.recall, it.mrr, it.recallByKind)) }

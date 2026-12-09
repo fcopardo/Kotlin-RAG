@@ -38,3 +38,14 @@
 {"id": "q38", "query": "is there one top-level ancestor holding app-wide observable values that can never sit inside another", "expectedPages": [160], "expectedChapter": "5. State snapshot system", "kind": "paraphrase"}
 {"id": "q39", "query": "what happens to an outgoing web call started by a widget that disappears before the reply arrives", "expectedPages": [176], "expectedChapter": "6. Effects and effect handlers", "kind": "paraphrase"}
 {"id": "q40", "query": "can you drive the engine with a tree builder that creates nothing, just to react to changing data", "expectedPages": [189], "expectedChapter": "7. Advanced Compose Runtime use cases", "kind": "paraphrase"}
+// Phase 13 step 1 (2026-12-09): q41–q50 by Claude, q51–q60 drafted by Qwen 4 and reviewed. Odd numbers are held out.
+{"id": "q41", "query": "InternalComposeApi annotation", "expectedPages": [28], "kind": "keyword"}
+{"id": "q42", "query": "which building blocks does the author concentrate on, and why is the widget layer not considered foundational", "expectedPages": [25], "kind": "paraphrase"}
+{"id": "q43", "query": "restartable groups that return a nullable value at the end call", "expectedPages": [56], "kind": "keyword"}
+{"id": "q44", "query": "how does the engine save effort on bookkeeping while it is in the middle of creating fresh elements", "expectedPages": [66], "kind": "paraphrase"}
+{"id": "q45", "query": "which top-level bridge connects the widget graph to the legacy platform display classes, handling painting and touch", "expectedPages": [75], "kind": "paraphrase"}
+{"id": "q46", "query": "what happens if someone tries to begin building the UI graph while that work is underway", "expectedPages": [80], "kind": "paraphrase"}
+{"id": "q47", "query": "Box MeasurePolicy with no children uses minWidth and minHeight", "expectedPages": [112], "kind": "keyword"}
+{"id": "q48", "query": "why is postponing the building of a subtree to the sizing phase discouraged, and what lighter option does the author prefer", "expectedPages": [124], "kind": "paraphrase"}
+{"id": "q49", "query": "changing the tag name forces recreating the node, audio versus div", "expectedPages": [201], "kind": "keyword"}
+{"id": "q50", "query": "once a new sequence of decorators is assembled, what becomes of stale stored ones left behind", "expectedPages": [140], "kind": "paraphrase"}

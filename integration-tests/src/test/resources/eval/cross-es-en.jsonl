@@ -9,3 +9,14 @@
 {"id": "x08", "query": "control de concurrencia multiversión y aislamiento", "expectedPages": [150], "expectedChapter": "5. State snapshot system", "kind": "es-to-en"}
 {"id": "x09", "query": "¿qué ocurre cuando escritores en paralelo chocan sobre un mismo valor observable?", "expectedPages": [170], "expectedChapter": "5. State snapshot system", "kind": "es-to-en"}
 {"id": "x10", "query": "ámbito de corrutinas recordado que se cancela al salir de la composición", "expectedPages": [180], "expectedChapter": "6. Effects and effect handlers", "kind": "es-to-en"}
+// Phase 13 step 1 (2026-12-09): 10 more (x11–x20). Odd numbers are held out.
+{"id": "x11", "query": "¿qué hace la anotación que impide que una función se vuelva a ejecutar o se omita al recomponer?", "expectedPages": [30], "kind": "es-to-en"}
+{"id": "x12", "query": "marcar como componible un parámetro lambda en el sitio de la llamada en lugar de la declaración", "expectedPages": [38], "kind": "es-to-en"}
+{"id": "x13", "query": "¿cómo emite la función de diseño un nodo reutilizable con su política de medida?", "expectedPages": [92], "kind": "es-to-en"}
+{"id": "x14", "query": "¿cómo materializa el aplicador de la interfaz la inserción de un nuevo nodo de diseño?", "expectedPages": [100], "kind": "es-to-en"}
+{"id": "x15", "query": "reordenar los hijos de un nodo: mover los quita uno por uno y los vuelve a insertar", "expectedPages": [106], "kind": "es-to-en"}
+{"id": "x16", "query": "el pase de diseño anticipado calcula la posición prevista del nodo", "expectedPages": [132], "kind": "es-to-en"}
+{"id": "x17", "query": "la composición se ejecuta dentro de una instantánea mutable que registra lecturas y escrituras", "expectedPages": [157], "kind": "es-to-en"}
+{"id": "x18", "query": "una lista de estado observable cuyos registros guardan una lista persistente", "expectedPages": [165], "kind": "es-to-en"}
+{"id": "x19", "query": "usos avanzados del motor de composición más allá de Android y de las interfaces", "expectedPages": [185], "kind": "es-to-en"}
+{"id": "x20", "query": "dibujar gráficos vectoriales con un árbol de nodos que termina en un pintor", "expectedPages": [192], "kind": "es-to-en"}

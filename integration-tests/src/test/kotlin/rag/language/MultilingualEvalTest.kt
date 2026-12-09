@@ -71,8 +71,8 @@ class MultilingualEvalTest {
     @Test
     fun `the sets are well formed`() {
         requireBooks()
-        assertEquals(listOf(20, 10, 10, 40), sets.map { questions(it).size })
-        assertEquals(mapOf("keyword" to 10, "paraphrase" to 10), questions(sets[0]).groupingBy { it.kind }.eachCount())
+        assertEquals(listOf(40, 20, 20, 60), sets.map { questions(it).size })
+        assertEquals(mapOf("keyword" to 15, "paraphrase" to 25), questions(sets[0]).groupingBy { it.kind }.eachCount())
         for (set in sets) {
             val book = set.book()
             val pages = store.pageLabels(book).size
@@ -91,14 +91,16 @@ class MultilingualEvalTest {
         val starts = store.db.query("SELECT char_start FROM page WHERE book_id = ? ORDER BY page_no", listOf(spanish)) { it.int(1) }
         fun page(p: Int) = text.substring(starts[p - 1], if (p < starts.size) starts[p] else text.length)
         fun stems(s: String) = KeywordAnalysis.terms(s, "es", Int.MAX_VALUE).filter { it.length > 2 }.toSet()
-        for (q in questions(sets[0]).filter { it.kind == "paraphrase" }) {
+        val sharing = questions(sets[0]).filter { it.kind == "paraphrase" }.mapNotNull { q ->
             val shared = stems(q.query) intersect q.expectedPages.flatMap { stems(page(it)) }.toSet()
-            assertTrue(shared.isEmpty(), "${q.id} shares $shared with its answer")
+            if (shared.isEmpty()) null else "${q.id} shares $shared with its answer"
         }
+        assertTrue(sharing.isEmpty(), sharing.joinToString("; "))
     }
 
     private fun run(model: String?, embedder: rag.embed.Embedder?, modes: List<Mode>): List<String> = sets.flatMap { set ->
         val searcher = Searcher(store, embedder, defaultLanguage = set.language, keywordsOnModelMismatch = true)
+        if (embedder != null) rag.CandidateDump.write(set.name, searcher, questions(set), null, set.book())
         Evaluation.summarize(Evaluation.run(searcher, questions(set), modes, 5, null, set.book()), k = 5).map { s ->
             "${model ?: "-"}\t${set.name}\t${s.mode.name.lowercase()}\t%.2f\t%.2f\t%.2f\t%s".format(s.recall, s.mrr, s.chapterRecall, s.recallByKind)
         }

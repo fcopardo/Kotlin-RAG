@@ -45,6 +45,7 @@ class EpubEvalTest {
     @Test
     fun `art of war evaluation set`() {
         val questions = Evaluation.load(File("src/test/resources/eval/art-of-war-se.jsonl"))
+        rag.CandidateDump.write("art-of-war", Searcher(store, embedder), questions)
         val s = Evaluation.summarize(Evaluation.run(Searcher(store, embedder), questions, listOf(Mode.LEXICAL, Mode.VECTOR, Mode.HYBRID)), k = 5)
             .associateBy { it.mode }
         s.values.forEach { println("art of war ${it.mode}: recall@5 %.2f MRR %.2f %s".format(it.recall, it.mrr, it.recallByKind)) }

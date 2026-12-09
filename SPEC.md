@@ -1783,3 +1783,31 @@ Release gate:
 - Left for a person: importing embeddinggemma through the system folder picker (`PickedFolder`).
 Scripting notes: a folder made by `adb shell` under `Android/data/<package>` belongs to the shell and the app can't
 read it; let the app create its folders first. A force-stop between commands kills a running job.
+
+## 21. The search rework (Phase 13, started 2026-12-08)
+
+Plan: a re-ranking stage after fusion (cross-encoder over the fused top N), optional query rewriting on the desktop,
+tuned on larger evaluation sets with held-out halves. Step 0 measures re-ranker candidates before any code.
+
+### 21.1 Step 0: re-ranker candidates (2026-12-08)
+Candidates (Apache 2.0, ONNX int8, XLM-R or WordPiece tokenizers the project reads), downloaded at pinned revisions to
+`.qwen-runs/models/` (never committed): bge-reranker-v2-m3 (onnx-community, 571 MB), gte-multilingual-reranker-base
+(onnx-community, 341 MB), mmarco-mMiniLMv2-L12-H384-v1 (cross-encoder, arm64 int8 119 MB), ms-marco-MiniLM-L6-v2
+(English, 23 MB). Left out: jina-reranker-v2 (CC-BY-NC), Qwen3-Reranker-0.6B (a decoder; seconds per query on CPU),
+mxbai-rerank (English, DeBERTa tokenizer), bge-reranker-base (fp32 only).
+
+Method: the evaluation tests write each question's top 20 hybrid hits (embeddinggemma, `RAG_DUMP_CANDIDATES`,
+`CandidateDump`); a Python script re-ranks the non-exact passages with each model (ONNX Runtime, 4 threads, M2 Max)
+and scores recall@5 on the same passages, exact matches first, summary hits left out. Today's order finds 138 of 160.
+
+| Re-ranker | Replace the order (top 10) | Best blend: RRF of fused rank and re-ranker rank | ms per question, 20 pairs |
+| --- | --- | --- | --- |
+| ms-marco-MiniLM-L6 (English) | loses on 6 sets; es→en 7 → 6, at top 20 3 | — | ~250 |
+| mmarco-mMiniLMv2-L12 | 128 (−10) | 139 (+1), weight 0.5, top 10 | 1,129 |
+| gte-multilingual-reranker-base | 138 (±0; cross-en-es +1, code and Compose −1) | 141 (+3), weight 0.5, top 20 | 4,253 |
+| bge-reranker-v2-m3 | did not finish within 900 s per half | — | > 9,000 |
+
+So: replacing the fused order never helps (it loses keyword and Compose questions); blending gains at most one
+question on any set, within noise at 10–40 questions per set; the best model costs 2–4 s per query on the Mac,
+over the 1 s budget, and several times more on phones. Re-ranking as planned doesn't pay for itself on these sets.
+Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
