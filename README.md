@@ -369,6 +369,7 @@ store-bundled/      SQLite driver for Android (androidx bundled)
 embed-ollama/       embeddings and summaries through Ollama
 embed-onnx/         in-process embeddings (ONNX Runtime) + WordPiece tokenizer
 cli/                the `rag` command
+query-rewrite/      experimental query rewriting with a local model (not adopted, unpublished)
 integration-tests/  end-to-end tests, fixture EPUBs, evaluation sets, Android goldens
 pdf-pdfbox-android/ PDF books on Android (PdfBox-Android; sources generated from pdf-pdfbox)
 android/            the Android library: RagEngine (minSdk 26)

@@ -13,7 +13,7 @@ import java.io.File
  * ([Evaluation.answers], and only hits from [answerBookId] can when it is set).
  *
  * With `RAG_REWRITE_MODEL` (an Ollama generation model, e.g. `llama3.2:3b`), each question also gets 3 rewrites and a
- * hypothetical answer ([rag.search.LlmRewriter]); each is searched the same way and written under `variants`, with
+ * hypothetical answer ([rag.rewrite.LlmRewriter]); each is searched the same way and written under `variants`, with
  * the generation time in `gen_ms` (Phase 13 step 5). Every hit carries its paragraph id (`pid`) so lists can be fused.
  */
 object CandidateDump {
@@ -21,7 +21,7 @@ object CandidateDump {
         val dir = System.getenv("RAG_DUMP_CANDIDATES")?.let(::File) ?: return
         dir.mkdirs()
         val rewriter = System.getenv("RAG_REWRITE_MODEL")?.takeIf { it.isNotBlank() }
-            ?.let { rag.search.LlmRewriter(rag.summarize.OllamaSummarizer(it)::complete) }
+            ?.let { rag.rewrite.LlmRewriter(rag.summarize.OllamaSummarizer(it)::complete) }
         File(dir, "$set.jsonl").bufferedWriter().use { out ->
             for (q in questions) {
                 fun hits(query: String) = searcher.search(query, k, bookId, Mode.HYBRID).mapIndexed { i, h ->

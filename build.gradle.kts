@@ -20,7 +20,7 @@ fun org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension.consumerKotlinCompati
 }
 
 // Modules apps never depend on: not published.
-val unpublished = setOf("cli", "integration-tests")
+val unpublished = setOf("cli", "integration-tests", "query-rewrite")
 
 allprojects {
     group = "rag"
@@ -48,7 +48,7 @@ configure(subprojects.filter { it.name !in androidModules }) {
         useJUnitPlatform()
         jvmArgs("--enable-native-access=ALL-UNNAMED")
         // Env vars aren't task inputs by default: without this, toggling RAG_OLLAMA reuses a stale result.
-        listOf("RAG_OLLAMA", "RAG_OLLAMA_URL", "RAG_BOOK_PDF", "RAG_KOTLIN_PDF", "RAG_CTCI_PDF", "RAG_SUMMARY_MODEL", "RAG_ONNX_MODEL_DIR", "RAG_ONNX_NOMIC_DIR", "RAG_SCALE", "RAG_SCALE_PARAGRAPHS", "RAG_SCALE_DIR", "RAG_BOOK_ES_PDF", "RAG_EVAL_MODEL", "RAG_EVAL_DIM").forEach { name ->
+        listOf("RAG_OLLAMA", "RAG_OLLAMA_URL", "RAG_BOOK_PDF", "RAG_KOTLIN_PDF", "RAG_CTCI_PDF", "RAG_SUMMARY_MODEL", "RAG_ONNX_MODEL_DIR", "RAG_ONNX_NOMIC_DIR", "RAG_SCALE", "RAG_SCALE_PARAGRAPHS", "RAG_SCALE_DIR", "RAG_BOOK_ES_PDF", "RAG_EVAL_MODEL", "RAG_EVAL_DIM", "RAG_REWRITE_MODEL", "RAG_DUMP_CANDIDATES").forEach { name ->
             inputs.property(name, providers.environmentVariable(name).orElse(""))
         }
     }

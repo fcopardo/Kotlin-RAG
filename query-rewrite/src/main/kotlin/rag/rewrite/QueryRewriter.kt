@@ -1,4 +1,4 @@
-package rag.search
+package rag.rewrite
 
 /**
  * Other wordings of a question, for searching it several ways and fusing the results (SPEC §21.3, Phase 13). Pure

@@ -1,4 +1,4 @@
-package rag.search
+package rag.rewrite
 
 import org.junit.jupiter.api.Timeout
 import kotlin.test.Test

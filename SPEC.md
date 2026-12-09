@@ -531,6 +531,7 @@ epub/         EpubBookSource, EpubPackage, EpubText (§16)
 store-jdbc/   JdbcSqlDriver; store-bundled/  BundledSqlDriver
 embed-ollama/ OllamaEmbedder, OllamaSummarizer; embed-onnx/  OnnxEmbedder, WordPieceTokenizer
 cli/          Main.kt (the `rag` command)
+query-rewrite/ QueryRewriter, LlmRewriter (experimental, §21.3; unpublished)
 integration-tests/  cross-module tests, fixture books and evaluation sets
 ```
 Keep pure logic (normalization, segmentation, TOC parsing, key generation, RRF) free of PDFBox, SQL and HTTP, so it can be unit-tested on plain strings. The core module enforces it: it has no such dependencies.
@@ -1837,7 +1838,8 @@ Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
 - The best variant (both, 0.5) gains 1 + 2 questions, but loses an es→en question (held-out 7 → 6) and a *Compose*
   question; Spanish paraphrases gain one held-out question and none in tuning. Gains and losses swap between halves,
   so most of the movement is noise. Short of the plan's targets (Spanish and cross-language +2, *Compose* +2, no
-  losses) at a cost of about 2 s per question. Not adopted; `LlmRewriter` stays in core, unused by default.
+  losses) at a cost of about 2 s per question. Not adopted; `QueryRewriter` and `LlmRewriter` moved out of core into the unpublished `query-rewrite` module
+  (package `rag.rewrite`), with the fusion script (`query-rewrite/eval/fuse.py`) and how to re-run it, for later tries.
 
 ### 21.4 gte re-ranker on the larger sets (2026-12-09)
 - gte-multilingual-reranker-base over the top 10 or 20 fused hits (512 dimensions), blended with the fused order by
@@ -1846,4 +1848,4 @@ Raw numbers: `.qwen-runs/eval/p13/` (rerank-*.tsv, blend output, scores-*.json).
   91 / 95; replacing the order over 10: 89 / 97 but MRR drops on *Compose* and code; over 20 it loses questions.
 - Per set (best blend): hp6-es +1, en→es +1, es→en 0, *Compose* +1 or 0, *Art of War* +1 or +2. Short of the plan's
   targets at seconds per question on a desktop, much more on a phone. Together with §21.1 and §21.3: no re-ranking
-  stage and no query rewriting; Phase 13 steps 2–4 are dropped.
+  stage and no query rewriting in search; Phase 13 steps 2–4 and 6 are dropped.
