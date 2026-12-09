@@ -2,19 +2,13 @@ package rag.sample
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.BackgroundColorSpan
 import android.util.Log
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import rag.sample.ui.TextViewerUi
+import rag.sample.ui.TextViewerViews
 import rag.search.Hit
 
 /**
@@ -26,18 +20,7 @@ class TextViewerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val header = TextView(this).apply { setPadding(32, 16, 32, 16); text = intent.getStringExtra(EXTRA_TITLE) }
-        val body = TextView(this).apply {
-            setPadding(32, 16, 32, 48)
-            setTextIsSelectable(true)
-            if (intent.getStringExtra(EXTRA_KIND) == "code") { typeface = Typeface.MONOSPACE; textSize = 13f }
-        }
-        val scroll = ScrollView(this).apply { addView(body) }
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(header)
-            addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        }.also(BookViewerActivity::padForSystemBars))
+        val ui: TextViewerUi = TextViewerViews(this, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.getStringExtra(EXTRA_KIND) == "code")
 
         lifecycleScope.launch {
             val section = RagLibrary.engine(this@TextViewerActivity).sectionText(
@@ -46,24 +29,14 @@ class TextViewerActivity : ComponentActivity() {
                 intent.getStringExtra(EXTRA_PARAGRAPH).orEmpty(),
             )
             if (section == null) {
-                body.text = "This passage isn't in the index any more."
+                ui.showMessage("This passage isn't in the index any more.")
                 return@launch
             }
-            val text = SpannableStringBuilder()
-            if (section.cutBefore) text.append("…\n")
-            val offset = text.length
-            text.append(section.text)
-            if (section.cutAfter) text.append("\n…")
-            text.setSpan(BackgroundColorSpan(Color.argb(90, 255, 213, 0)), offset + section.highlightStart,
-                offset + section.highlightEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            body.text = text
+            val before = if (section.cutBefore) "…\n" else ""
+            val text = before + section.text + if (section.cutAfter) "\n…" else ""
+            ui.showText(text, before.length + section.highlightStart, before.length + section.highlightEnd)
             Log.i(TAG, "showing '${section.title}': ${section.text.length} chars, paragraph at " +
                 "${section.highlightStart}–${section.highlightEnd}, cut before ${section.cutBefore}, after ${section.cutAfter}")
-            // Once laid out, put the paragraph's first line a little below the top.
-            body.post {
-                val line = body.layout?.getLineForOffset(offset + section.highlightStart) ?: return@post
-                scroll.scrollTo(0, (body.layout.getLineTop(line) + body.paddingTop - 120).coerceAtLeast(0))
-            }
         }
     }
 

@@ -7,15 +7,6 @@ import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -32,6 +23,8 @@ import kotlinx.coroutines.withContext
 import rag.BookFormat
 import rag.BookFormats
 import rag.RagException
+import rag.sample.ui.MainUi
+import rag.sample.ui.MainViews
 import rag.search.Hit
 import java.io.File
 
@@ -44,14 +37,8 @@ import java.io.File
  */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var status: TextView
-    private lateinit var modelBox: LinearLayout
-    private lateinit var results: TextView
-    private lateinit var resultList: LinearLayout
-    private lateinit var query: EditText
-    private lateinit var subject: EditText
-    private lateinit var kindFilter: Spinner
-    private lateinit var languageFilter: Spinner
+    /** The screen (Phase 15): every view lives behind it. */
+    private lateinit var ui: MainUi
 
     private val pickBook = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importAndIndex) }
 
@@ -64,10 +51,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildViews()
+        ui = MainViews(this, KINDS.map { it.first }, LANGUAGES.map { it.first }, object : MainUi.Actions {
+            override fun addFile() = pickBook.launch(BOOK_TYPES)
+            override fun indexFolder() = this@MainActivity.indexFolder()
+            override fun search() = this@MainActivity.search()
+        })
         observeJobs()
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-        status.text = describeSetup()
+        ui.showStatus(describeSetup())
         showModelBox()
 
         handleExtras(intent)
@@ -78,10 +69,11 @@ class MainActivity : ComponentActivity() {
         i.getStringExtra("model")?.let(::scriptModel)
         if (i.getBooleanExtra("indexFolder", false)) indexFolder()
         i.getStringExtra("query")?.let { q ->
-            query.setText(q)
-            subject.setText(i.getStringExtra("subject").orEmpty())
-            KINDS.indexOfFirst { it.second == i.getStringExtra("kind") }.takeIf { it > 0 }?.let { kindFilter.setSelection(it) }
-            LANGUAGES.indexOfFirst { it.second == i.getStringExtra("language") }.takeIf { it > 0 }?.let { languageFilter.setSelection(it) }
+            ui.setSearchForm(
+                q, i.getStringExtra("subject").orEmpty(),
+                KINDS.indexOfFirst { it.second == i.getStringExtra("kind") }.takeIf { it > 0 },
+                LANGUAGES.indexOfFirst { it.second == i.getStringExtra("language") }.takeIf { it > 0 },
+            )
             search(openResult = i.getIntExtra("openResult", -1).takeIf { it >= 0 })
         }
     }
@@ -102,37 +94,29 @@ class MainActivity : ComponentActivity() {
      * its size, languages and license); afterwards the model in use and a way to choose again.
      */
     private fun showModelBox() {
-        modelBox.removeAllViews()
-        status.text = describeSetup()
+        ui.clearModelSection()
+        ui.showStatus(describeSetup())
         if (ModelChoice.get(this) != null) {
-            modelBox.addView(Button(this).apply {
-                text = "Choose another search model"
-                setOnClickListener { ModelChoice.clear(this@MainActivity); RagLibrary.reset(); showModelBox() }
-            })
+            ui.showChooseAgain { ModelChoice.clear(this@MainActivity); RagLibrary.reset(); showModelBox() }
             return
         }
         lifecycleScope.launch {
             val offer = ModelSetup.offer(this@MainActivity)
             Log.i(TAG, "Model offer: recommended ${ModelSetup.key(offer.recommended)}; then ${offer.others.joinToString { ModelSetup.key(it) }}")
-            modelBox.addView(TextView(this@MainActivity).apply { text = "Choose a search model (you can change it later)" })
-            (listOf(offer.recommended) + offer.others).forEachIndexed { i, option ->
-                modelBox.addView(Button(this@MainActivity).apply {
-                    text = (if (i == 0) "Recommended: " else "") + ModelSetup.label(option)
-                    setOnClickListener { act(option) }
-                })
+            ui.showModelOffer((listOf(offer.recommended) + offer.others).mapIndexed { i, option ->
                 val build = when (option) { is ModelOption.Download -> option.build; is ModelOption.Import -> option.build; else -> null }
-                if (build != null) modelBox.addView(TextView(this@MainActivity).apply {
-                    text = (if (option is ModelOption.Import) "Get its files from ${build.pageUrl}, then pick their folder. " else "") + ModelSetup.license(build)
-                    autoLinkMask = android.text.util.Linkify.WEB_URLS
-                    textSize = 12f
-                })
-            }
+                MainUi.OfferEntry(
+                    label = (if (i == 0) "Recommended: " else "") + ModelSetup.label(option),
+                    note = build?.let { (if (option is ModelOption.Import) "Get its files from ${it.pageUrl}, then pick their folder. " else "") + ModelSetup.license(it) },
+                    onClick = { act(option) },
+                )
+            })
         }
     }
 
     private fun act(option: ModelOption) {
         when (option) {
-            is ModelOption.Download -> { Jobs.download(this, option.build.storedName); status.text = "Downloading ${option.build.storedName}…" }
+            is ModelOption.Download -> { Jobs.download(this, option.build.storedName); ui.showStatus("Downloading ${option.build.storedName}…") }
             is ModelOption.Import -> {
                 importing = option.build
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(option.build.pageUrl)))
@@ -148,7 +132,7 @@ class MainActivity : ComponentActivity() {
         if (problems.isEmpty()) Jobs.embedLibrary(this)
         if (problems.isEmpty()) Log.i(TAG, "Imported ${build.storedName}; it is the search model now")
         else Log.i(TAG, "Import of ${build.storedName} failed: ${problems.joinToString("; ")}")
-        status.text = if (problems.isEmpty()) describeSetup() else "Those files don't match ${build.storedName}: ${problems.joinToString("; ")}"
+        ui.showStatus(if (problems.isEmpty()) describeSetup() else "Those files don't match ${build.storedName}: ${problems.joinToString("; ")}")
         showModelBox()
     }
 
@@ -185,7 +169,7 @@ class MainActivity : ComponentActivity() {
             val books = withContext(Dispatchers.IO) {
                 BookFiles.inFolder(RagLibrary.booksDir(this@MainActivity))
             }
-            if (books.isEmpty()) status.text = "No book, document or source file in ${RagLibrary.booksDir(this@MainActivity)}"
+            if (books.isEmpty()) ui.showStatus("No book, document or source file in ${RagLibrary.booksDir(this@MainActivity)}")
             if (books.isNotEmpty()) Jobs.indexBooks(this@MainActivity)
         }
     }
@@ -213,7 +197,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (imported == null) {
-                status.text = "$name isn't a book, a document or a source file."
+                ui.showStatus("$name isn't a book, a document or a source file.")
                 return@launch
             }
             Log.i(TAG, "indexing ${imported.name}")
@@ -263,7 +247,7 @@ class MainActivity : ComponentActivity() {
                     else -> ""
                 }
                 if (running == null && ended?.state == WorkInfo.State.SUCCEEDED) showModelBox()
-                status.text = describeSetup() + if (line.isEmpty()) "" else "\n" + line
+                ui.showStatus(describeSetup() + if (line.isEmpty()) "" else "\n" + line)
             }
         }
     }
@@ -275,12 +259,13 @@ class MainActivity : ComponentActivity() {
      * opens hit N of the list as shown, counting across sections (scripting).
      */
     private fun search(openResult: Int? = null) {
-        val q = query.text.toString().trim().takeIf { it.isNotEmpty() } ?: return
-        val s = subject.text.toString().trim().takeIf { it.isNotEmpty() }
-        val kind = KINDS[kindFilter.selectedItemPosition].second
-        val languages = LANGUAGES[languageFilter.selectedItemPosition].second?.let { listOf(it) }
+        val form = ui.searchForm()
+        val q = form.query.trim().takeIf { it.isNotEmpty() } ?: return
+        val s = form.subject.trim().takeIf { it.isNotEmpty() }
+        val kind = KINDS[form.kindIndex].second
+        val languages = LANGUAGES[form.languageIndex].second?.let { listOf(it) }
         lifecycleScope.launch {
-            resultList.removeAllViews()
+            ui.clearResults()
             try {
                 val engine = RagLibrary.engine(this@MainActivity)
                 val started = System.nanoTime()
@@ -290,22 +275,25 @@ class MainActivity : ComponentActivity() {
                 val ms = (System.nanoTime() - started) / 1_000_000
                 val hits = sections.values.flatten()
                 val headed = kind == null && sections.size > 1
-                results.text = if (hits.isEmpty()) "No results ($ms ms)." else "${hits.size} results in $ms ms. Tap one to open it."
-                val log = StringBuilder("query '$q' subject '$s' kind '$kind' languages $languages: ${results.text}")
+                val summary = if (hits.isEmpty()) "No results ($ms ms)." else "${hits.size} results in $ms ms. Tap one to open it."
+                ui.showResultSummary(summary)
+                val log = StringBuilder("query '$q' subject '$s' kind '$kind' languages $languages: $summary")
                 sections.forEach { (k, kindHits) ->
                     if (headed) {
-                        resultList.addView(sectionHeader(k))
+                        ui.addSectionHeader(kindLabel(k))
                         log.append("\n== ").append(kindLabel(k))
                     }
                     kindHits.forEach { hit ->
-                        resultList.addView(resultView(hit))
+                        ui.addResult("${citation(hit)} [${hit.matchType}, ${hit.language}]\n${(hit.summary ?: hit.paragraph.text).take(300)}") {
+                            lifecycleScope.launch { open(hit) }
+                        }
                         log.append("\n").append(citation(hit)).append(" [").append(hit.matchType).append(", ").append(hit.language).append("]")
                     }
                 }
                 Log.i(TAG, log.toString())
                 openResult?.let { n -> hits.getOrNull(n)?.let { open(it) } }
             } catch (e: RagException) {
-                results.text = "Search failed: ${e.message}"
+                ui.showResultSummary("Search failed: ${e.message}")
             }
         }
     }
@@ -313,30 +301,12 @@ class MainActivity : ComponentActivity() {
     /** "Books", "Papers"… as in the kind filter; an unknown kind as it is. */
     private fun kindLabel(kind: String) = KINDS.firstOrNull { it.second == kind }?.first ?: kind
 
-    private fun sectionHeader(kind: String) = TextView(this).apply {
-        text = kindLabel(kind)
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
-        textSize = 18f
-        setPadding(0, 32, 0, 8)
-    }
-
     private fun citation(hit: Hit): String {
         // A source file's page label is its path, cited as it is (a passage never spans two files).
         val pages = if (hit.pageKind == "file") hit.paragraph.pageStartLabel else hit.paragraph.pageStartLabel.let { start ->
             if (start == hit.paragraph.pageEndLabel) "p. $start" else "pp. $start–${hit.paragraph.pageEndLabel}"
         }
         return "${hit.bookTitle} › ${hit.chapter.title}, $pages"
-    }
-
-    private fun resultView(hit: Hit) = TextView(this).apply {
-        text = "${citation(hit)} [${hit.matchType}, ${hit.language}]\n${(hit.summary ?: hit.paragraph.text).take(300)}"
-        setPadding(0, 24, 0, 24)
-        isClickable = true
-        // The system's ripple, so a tap shows.
-        val ripple = android.util.TypedValue()
-        context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
-        setBackgroundResource(ripple.resourceId)
-        setOnClickListener { lifecycleScope.launch { open(hit) } }
     }
 
     /**
@@ -353,30 +323,6 @@ class MainActivity : ComponentActivity() {
             Log.i(TAG, "opening the stored text at ${citation(hit)}")
             TextViewerActivity.open(this, hit, citation(hit))
         }
-    }
-
-    private fun buildViews() {
-        status = TextView(this)
-        modelBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        results = TextView(this)
-        resultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        query = EditText(this).apply { hint = "Ask something about your books" }
-        subject = EditText(this).apply { hint = "Subject filter (optional), e.g. android" }
-        kindFilter = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, KINDS.map { it.first })
-        }
-        languageFilter = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, LANGUAGES.map { it.first })
-        }
-        val pick = Button(this).apply { text = "Add a book, document or source file"; setOnClickListener { pickBook.launch(BOOK_TYPES) } }
-        val folder = Button(this).apply { text = "Index the books folder"; setOnClickListener { indexFolder() } }
-        val go = Button(this).apply { text = "Search"; setOnClickListener { search() } }
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 48)
-            listOf(status, modelBox, pick, folder, query, subject, kindFilter, languageFilter, go, results, resultList).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-        }
-        setContentView(ScrollView(this).apply { addView(column) }.also(BookViewerActivity::padForSystemBars))
     }
 
     private companion object {

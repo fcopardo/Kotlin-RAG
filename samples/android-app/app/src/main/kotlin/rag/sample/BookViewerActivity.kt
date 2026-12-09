@@ -10,19 +10,7 @@ import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.view.Gravity
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.MimeTypeMap
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +20,8 @@ import rag.BookFormat
 import rag.BookFormats
 import rag.RagException
 import rag.android.HitLocator
+import rag.sample.ui.BookViewerUi
+import rag.sample.ui.BookViewerViews
 import rag.search.Hit
 import java.io.File
 import java.util.zip.ZipFile
@@ -45,6 +35,7 @@ class BookViewerActivity : ComponentActivity() {
     private lateinit var file: File
     private lateinit var paragraph: String
     private lateinit var sentence: String
+    private lateinit var ui: BookViewerUi
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,62 +43,42 @@ class BookViewerActivity : ComponentActivity() {
         paragraph = intent.getStringExtra(EXTRA_PARAGRAPH).orEmpty()
         sentence = intent.getStringExtra(EXTRA_SENTENCE).orEmpty()
         title = intent.getStringExtra(EXTRA_TITLE)
+        ui = BookViewerViews(this)
         // By content, not by name: documents picked through a content provider may have no extension.
         val format = try {
             BookFormats.sniff(file)
         } catch (e: RagException) {
-            setContentView(TextView(this).apply { setPadding(48, 48, 48, 48); text = "Can't open ${file.name}: ${e.message}" }.also(::padForSystemBars))
+            ui.showMessage("Can't open ${file.name}: ${e.message}")
             return
         }
         when (format) {
             BookFormat.PDF -> showPdf(intent.getIntExtra(EXTRA_PAGE, 1))
             BookFormat.EPUB -> showEpub()
             // Documents and code open in TextViewerActivity; this is only reached if the file changed format.
-            else -> setContentView(TextView(this).apply {
-                setPadding(48, 48, 48, 48)
-                text = "The sample viewer opens PDF and EPUB books only; ${file.name} is ${format.name.lowercase()}.\n\n$paragraph"
-            }.also(::padForSystemBars))
+            else -> ui.showMessage("The sample viewer opens PDF and EPUB books only; ${file.name} is ${format.name.lowercase()}.\n\n$paragraph")
         }
     }
 
     // --- PDF: the page rendered by Android, the paragraph's lines highlighted ---
 
     private fun showPdf(hitPage: Int) {
-        val header = TextView(this).apply { setPadding(32, 16, 32, 16); text = intent.getStringExtra(EXTRA_TITLE) }
-        val image = ImageView(this).apply { adjustViewBounds = true }
-        val scroll = ScrollView(this).apply { addView(image) }
-        val pageLabel = TextView(this).apply { gravity = Gravity.CENTER }
         val renderer = PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
         var page = hitPage.coerceIn(1, renderer.pageCount)
 
         fun show() {
-            pageLabel.text = "PDF page $page of ${renderer.pageCount}"
+            val label = "PDF page $page of ${renderer.pageCount}"
             lifecycleScope.launch {
                 // Highlights only on the hit's page; finding them reads the PDF, so off the main thread.
                 val highlights = if (page == hitPage) withContext(Dispatchers.IO) { HitLocator(this@BookViewerActivity).pdfHighlights(file, page, paragraph) } else emptyList()
-                val bitmap = render(renderer, page, highlights)
-                image.setImageBitmap(bitmap)
-                highlights.firstOrNull()?.let { first ->
-                    // Scroll so the highlight sits a little below the top.
-                    scroll.post { scroll.scrollTo(0, ((first.top * image.height) - 120).toInt().coerceAtLeast(0)) }
-                }
+                ui.showPdfPage(label, render(renderer, page, highlights), highlights.firstOrNull()?.top)
             }
         }
 
-        val previous = Button(this).apply { text = "◀"; setOnClickListener { if (page > 1) { page--; show() } } }
-        val next = Button(this).apply { text = "▶"; setOnClickListener { if (page < renderer.pageCount) { page++; show() } } }
-        val bar = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(previous)
-            addView(pageLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(next)
-        }
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(header)
-            addView(bar)
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        }.also(::padForSystemBars))
+        ui.showPdf(
+            intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+            onPrevious = { if (page > 1) { page--; show() } },
+            onNext = { if (page < renderer.pageCount) { page++; show() } },
+        )
         show()
     }
 
@@ -126,43 +97,16 @@ class BookViewerActivity : ComponentActivity() {
     // --- EPUB: the chapter's own XHTML, served from the zip, scrolled to the passage ---
 
     private fun showEpub() {
-        val web = WebView(this)
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(this@BookViewerActivity).apply { setPadding(32, 16, 32, 16); text = intent.getStringExtra(EXTRA_TITLE) })
-            addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        }.also(::padForSystemBars))
         val zip = ZipFile(file)
-        web.webViewClient = object : WebViewClient() {
-            // The book's documents, styles and images, straight from the EPUB.
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (request.url.host != HOST) return null
-                val entry = zip.getEntry(request.url.path.orEmpty().removePrefix("/")) ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, null)
-                return WebResourceResponse(mimeType(entry.name), null, zip.getInputStream(entry))
-            }
-
-            override fun onPageFinished(view: WebView, url: String) = findPassage(view)
-        }
+        // The sentence's first words, else the paragraph's: what the rendered page most likely contains verbatim.
+        val passages = listOf(sentence, paragraph).map(::firstWords).filter { it.isNotBlank() }.distinct()
+        ui.showEpub(intent.getStringExtra(EXTRA_TITLE).orEmpty(), HOST, { path ->
+            zip.getEntry(path)?.let { BookViewerUi.Resource(mimeType(it.name), zip.getInputStream(it)) }
+        }, passages)
         lifecycleScope.launch {
             val document = withContext(Dispatchers.IO) { HitLocator(this@BookViewerActivity).epubDocument(file, paragraph) }
-            web.loadUrl("https://$HOST/${document ?: zip.entries().asSequence().first { it.name.endsWith("html") }.name}")
+            ui.loadEpub("https://$HOST/${document ?: zip.entries().asSequence().first { it.name.endsWith("html") }.name}")
         }
-    }
-
-    /** Highlights the passage with the WebView's find: the sentence's first words, else the paragraph's. */
-    private fun findPassage(web: WebView) {
-        val candidates = listOf(sentence, paragraph).map(::firstWords).filter { it.isNotBlank() }.distinct()
-        var tried = 0
-        web.setFindListener { _, matches, done ->
-            if (!done) return@setFindListener
-            if (matches > 0) {
-                val before = web.scrollY
-                web.findNext(true) // scrolls just enough to show the first match, i.e. to the bottom edge
-                // When it had to scroll down, bring the match up to the middle.
-                web.postDelayed({ if (web.scrollY > before) web.scrollBy(0, web.height / 2) }, 300)
-            } else if (++tried < candidates.size) web.findAllAsync(candidates[tried])
-        }
-        candidates.firstOrNull()?.let(web::findAllAsync)
     }
 
     /** Up to six words without punctuation: what the rendered page most likely contains verbatim. */
@@ -177,15 +121,6 @@ class BookViewerActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Apps targeting Android 15 draw under the system bars; keep the content clear of them. */
-        fun padForSystemBars(view: android.view.View) {
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-                val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
-        }
-
         private const val HOST = "book.local"
         private const val EXTRA_FILE = "file"
         private const val EXTRA_PAGE = "page"
