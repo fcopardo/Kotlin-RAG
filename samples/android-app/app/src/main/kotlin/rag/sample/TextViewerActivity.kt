@@ -7,8 +7,10 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import rag.sample.ui.TextViewerCompose
 import rag.sample.ui.TextViewerUi
 import rag.sample.ui.TextViewerViews
+import rag.sample.ui.UiChoice
 import rag.search.Hit
 
 /**
@@ -20,7 +22,9 @@ class TextViewerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val ui: TextViewerUi = TextViewerViews(this, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.getStringExtra(EXTRA_KIND) == "code")
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val code = intent.getStringExtra(EXTRA_KIND) == "code"
+        val ui: TextViewerUi = if (UiChoice.compose(this)) TextViewerCompose(this, title, code) else TextViewerViews(this, title, code)
 
         lifecycleScope.launch {
             val section = RagLibrary.engine(this@TextViewerActivity).sectionText(

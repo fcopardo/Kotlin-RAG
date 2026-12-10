@@ -1,5 +1,6 @@
 package rag.sample.main
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,7 +63,15 @@ class MainModel(private val ports: MainPorts, private val scope: CoroutineScope)
             return
         }
         scope.launch {
-            val offer = ports.offer()
+            val offer = try {
+                ports.offer()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A newer request (a choice, which reopens the library) can close what the offer was reading; that
+                // request shows its own section, so this one is dropped. Any other failure is a real one.
+                if (request != modelRequests) return@launch else throw e
+            }
             ports.log("Model offer: recommended ${key(offer.recommended)}; then ${offer.others.joinToString { key(it) }}")
             val entries = (listOf(offer.recommended) + offer.others).mapIndexed { i, option ->
                 val build = when (option) { is ModelOption.Download -> option.build; is ModelOption.Import -> option.build; else -> null }

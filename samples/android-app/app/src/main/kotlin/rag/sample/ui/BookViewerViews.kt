@@ -4,10 +4,7 @@ import android.graphics.Bitmap
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -56,39 +53,13 @@ class BookViewerViews(private val activity: ComponentActivity) : BookViewerUi {
     }
 
     override fun showEpub(title: String, host: String, resource: (path: String) -> BookViewerUi.Resource?, passages: List<String>) {
-        web = WebView(activity)
+        web = EpubWeb.create(activity, host, resource, passages)
         activity.setContentView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(activity).apply { setPadding(32, 16, 32, 16); text = title })
             addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }.also(::padForSystemBars))
-        web.webViewClient = object : WebViewClient() {
-            // The book's documents, styles and images, straight from the EPUB.
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (request.url.host != host) return null
-                val found = resource(request.url.path.orEmpty().removePrefix("/"))
-                    ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, null)
-                return WebResourceResponse(found.mimeType, null, found.data)
-            }
-
-            override fun onPageFinished(view: WebView, url: String) = findPassage(view, passages)
-        }
     }
 
     override fun loadEpub(url: String) = web.loadUrl(url)
-
-    /** Highlights the first passage found with the WebView's find, scrolling it into view. */
-    private fun findPassage(web: WebView, candidates: List<String>) {
-        var tried = 0
-        web.setFindListener { _, matches, done ->
-            if (!done) return@setFindListener
-            if (matches > 0) {
-                val before = web.scrollY
-                web.findNext(true) // scrolls just enough to show the first match, i.e. to the bottom edge
-                // When it had to scroll down, bring the match up to the middle.
-                web.postDelayed({ if (web.scrollY > before) web.scrollBy(0, web.height / 2) }, 300)
-            } else if (++tried < candidates.size) web.findAllAsync(candidates[tried])
-        }
-        candidates.firstOrNull()?.let(web::findAllAsync)
-    }
 }

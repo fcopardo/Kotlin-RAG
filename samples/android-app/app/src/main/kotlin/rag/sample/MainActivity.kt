@@ -25,8 +25,10 @@ import rag.catalog.ModelOption
 import rag.sample.main.JobsStatus
 import rag.sample.main.MainModel
 import rag.sample.main.MainPorts
+import rag.sample.ui.MainCompose
 import rag.sample.ui.MainUi
 import rag.sample.ui.MainViews
+import rag.sample.ui.UiChoice
 import rag.search.Hit
 import java.io.File
 
@@ -54,7 +56,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model = MainModel(ports, lifecycleScope)
-        val ui: MainUi = MainViews(this, MainModel.KINDS.map { it.first }, MainModel.LANGUAGES.map { it.first }, object : MainUi.Events {
+        UiChoice.take(this, intent)
+        val events = object : MainUi.Events {
             override fun queryChanged(text: String) = model.queryChanged(text)
             override fun subjectChanged(text: String) = model.subjectChanged(text)
             override fun kindChanged(index: Int) = model.kindChanged(index)
@@ -65,7 +68,10 @@ class MainActivity : ComponentActivity() {
             override fun choose(option: ModelOption) = model.choose(option)
             override fun chooseAgain() = model.chooseAgain()
             override fun open(hit: Hit) = model.open(hit)
-        })
+        }
+        val kinds = MainModel.KINDS.map { it.first }
+        val languages = MainModel.LANGUAGES.map { it.first }
+        val ui: MainUi = if (UiChoice.compose(this)) MainCompose(this, kinds, languages, events) else MainViews(this, kinds, languages, events)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.state.collect(ui::render) } }
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         model.start()

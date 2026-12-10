@@ -71,6 +71,17 @@ class MainModelTest {
     }
 
     @Test
+    fun `an offer that fails because a newer choice reopened the library is dropped`() {
+        ports.offerAnswer = CompletableDeferred()
+        model { m ->
+            m.choose(ModelOption.KeywordsOnly)
+            ports.offerAnswer.completeExceptionally(IllegalStateException("connection is closed"))
+            assertEquals(ModelSection.ChooseAgain, m.now.models)
+            assertEquals(emptyList(), ports.logs, "nothing logged for the dropped offer")
+        }
+    }
+
+    @Test
     fun `choosing - download, import, an installed build, keywords only, choose again`() = model { m ->
         m.choose(ModelOption.Download(nomic))
         assertEquals("Downloading nomic-embed-text@onnx-int8…", m.now.status)

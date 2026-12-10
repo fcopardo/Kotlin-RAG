@@ -20,8 +20,10 @@ import rag.BookFormat
 import rag.BookFormats
 import rag.RagException
 import rag.android.HitLocator
+import rag.sample.ui.BookViewerCompose
 import rag.sample.ui.BookViewerUi
 import rag.sample.ui.BookViewerViews
+import rag.sample.ui.UiChoice
 import rag.search.Hit
 import java.io.File
 import java.util.zip.ZipFile
@@ -43,7 +45,7 @@ class BookViewerActivity : ComponentActivity() {
         paragraph = intent.getStringExtra(EXTRA_PARAGRAPH).orEmpty()
         sentence = intent.getStringExtra(EXTRA_SENTENCE).orEmpty()
         title = intent.getStringExtra(EXTRA_TITLE)
-        ui = BookViewerViews(this)
+        ui = if (UiChoice.compose(this)) BookViewerCompose(this) else BookViewerViews(this)
         // By content, not by name: documents picked through a content provider may have no extension.
         val format = try {
             BookFormats.sniff(file)
