@@ -25,8 +25,8 @@ import java.io.File
  * The database is private, in `filesDir`.
  */
 object RagLibrary {
-    @Volatile
-    private var engine: RagEngine? = null
+    /** The engine, leased: a reset retires it, and it closes when its last search or job is done (Phase 15). */
+    private val engines = Retiring<RagEngine>()
 
     /** This phone's tier: the large model with about 6 GB of RAM or more, the small one below. */
     fun tier(context: Context): DeviceTier = RagModels.tier(RagModels.memory(context))
@@ -48,11 +48,11 @@ object RagLibrary {
 
     fun hasModel(context: Context): Boolean = model(context)?.let { RagModels.hasFiles(modelsRoot(context), it) } ?: false
 
-    /** Drops the engine after the model choice changed; the next call creates one with the new choice. */
-    fun reset() = synchronized(this) {
-        engine?.close()
-        engine = null
-    }
+    /**
+     * After the model choice changed: the next use gets an engine with the new choice, while searches and jobs already
+     * running finish on the old one, which closes when they are done.
+     */
+    fun reset() = engines.retire()
 
     fun booksDir(context: Context): File = File(context.getExternalFilesDir(null), "books").apply { mkdirs() }
 
@@ -61,7 +61,7 @@ object RagLibrary {
 
     /** The file of book [bookId] in the books folder, or null if it isn't on this device. */
     suspend fun fileFor(context: Context, bookId: Long): File? {
-        val sha = engine(context).books().firstOrNull { it.id == bookId }?.fileSha256 ?: return null
+        val sha = withEngine(context) { it.books() }.firstOrNull { it.id == bookId }?.fileSha256 ?: return null
         filesByHash[sha]?.takeIf { it.isFile }?.let { return it }
         return withContext(Dispatchers.IO) {
             booksDir(context).listFiles().orEmpty().filter { it.isFile && it !in filesByHash.values }.forEach { f ->
@@ -71,9 +71,9 @@ object RagLibrary {
         }
     }
 
-    fun engine(context: Context): RagEngine = engine ?: synchronized(this) {
-        engine ?: create(context.applicationContext).also { engine = it }
-    }
+    /** Runs [block] with the engine; it stays open until [block] returns, even if the model choice changes meanwhile. */
+    suspend fun <R> withEngine(context: Context, block: suspend (RagEngine) -> R): R =
+        engines.use({ create(context.applicationContext) }, block)
 
     private fun create(context: Context): RagEngine {
         // SentencePiece builds (snowflake-arctic-embed2, embeddinggemma) need the tokenizer plugin (SPEC §20.1).

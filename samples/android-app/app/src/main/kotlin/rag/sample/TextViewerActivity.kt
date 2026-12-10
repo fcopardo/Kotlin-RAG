@@ -27,11 +27,13 @@ class TextViewerActivity : ComponentActivity() {
         val ui: TextViewerUi = if (UiChoice.compose(this)) TextViewerCompose(this, title, code) else TextViewerViews(this, title, code)
 
         lifecycleScope.launch {
-            val section = RagLibrary.engine(this@TextViewerActivity).sectionText(
-                intent.getLongExtra(EXTRA_BOOK, -1),
-                intent.getStringExtra(EXTRA_SECTION).orEmpty(),
-                intent.getStringExtra(EXTRA_PARAGRAPH).orEmpty(),
-            )
+            val section = RagLibrary.withEngine(this@TextViewerActivity) {
+                it.sectionText(
+                    intent.getLongExtra(EXTRA_BOOK, -1),
+                    intent.getStringExtra(EXTRA_SECTION).orEmpty(),
+                    intent.getStringExtra(EXTRA_PARAGRAPH).orEmpty(),
+                )
+            }
             if (section == null) {
                 ui.showMessage("This passage isn't in the index any more.")
                 return@launch

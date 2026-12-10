@@ -122,10 +122,9 @@ class MainActivity : ComponentActivity() {
         override fun embedLibrary() = Jobs.embedLibrary(this@MainActivity)
         override suspend fun importDir(build: FilesSource, path: String) = ModelSetup.importDir(this@MainActivity, build, File(path))
 
-        override suspend fun dropOldModels(): Pair<List<String>, Int> {
-            val engine = RagLibrary.engine(this@MainActivity)
+        override suspend fun dropOldModels(): Pair<List<String>, Int> = RagLibrary.withEngine(this@MainActivity) { engine ->
             val names = engine.droppableModels()
-            return names to names.sumOf { engine.dropModel(it) }
+            names to names.sumOf { engine.dropModel(it) }
         }
 
         override fun booksDir() = RagLibrary.booksDir(this@MainActivity).toString()
@@ -134,11 +133,11 @@ class MainActivity : ComponentActivity() {
         override fun indexBooks() = Jobs.indexBooks(this@MainActivity)
         override fun pickFile() = pickBook.launch(BOOK_TYPES)
 
-        override suspend fun search(query: String, subject: String?, kind: String?, languages: List<String>?): Map<String, List<Hit>> {
-            val engine = RagLibrary.engine(this@MainActivity)
-            return if (kind != null) mapOf(kind to engine.search(query, k = 5, subject = subject, kind = kind, languages = languages))
-            else engine.searchByKind(query, kPerKind = 3, subject = subject, languages = languages)
-        }
+        override suspend fun search(query: String, subject: String?, kind: String?, languages: List<String>?): Map<String, List<Hit>> =
+            RagLibrary.withEngine(this@MainActivity) { engine ->
+                if (kind != null) mapOf(kind to engine.search(query, k = 5, subject = subject, kind = kind, languages = languages))
+                else engine.searchByKind(query, kPerKind = 3, subject = subject, languages = languages)
+            }
 
         override suspend fun open(hit: Hit, citation: String) = openHit(hit, citation)
 

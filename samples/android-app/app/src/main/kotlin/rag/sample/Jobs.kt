@@ -20,9 +20,9 @@ object Jobs {
 
     fun named(name: String): LibraryJob? = when (name) {
         INDEX_BOOKS -> { context, _, step ->
-            LibraryJobs.indexFiles(RagLibrary.engine(context), BookFiles.inFolder(RagLibrary.booksDir(context)), step)
+            RagLibrary.withEngine(context) { LibraryJobs.indexFiles(it, BookFiles.inFolder(RagLibrary.booksDir(context)), step) }
         }
-        EMBED_LIBRARY -> { context, _, step -> LibraryJobs.embedLibrary(RagLibrary.engine(context), step) }
+        EMBED_LIBRARY -> { context, _, step -> RagLibrary.withEngine(context) { LibraryJobs.embedLibrary(it, step) } }
         DOWNLOAD_MODEL -> { context, data, step ->
             val name = requireNotNull(data.getString(KEY_MODEL)) { "no model to download" }
             val build = requireNotNull(DefaultCatalog.CATALOG.build(name)) { "unknown model $name" }

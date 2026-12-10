@@ -28,7 +28,7 @@ object ModelSetup {
 
     /** The documents' languages (ISO 639, code and undetermined left out), or the phone's language without books. */
     suspend fun languages(context: Context): Set<String> =
-        RagLibrary.engine(context).books().map { it.language }.filter { it != "zxx" && it != "und" }.toSet()
+        RagLibrary.withEngine(context) { it.books() }.map { it.language }.filter { it != "zxx" && it != "und" }.toSet()
             .ifEmpty { setOf(Locale.getDefault().language) }
 
     fun online(context: Context): Boolean {
