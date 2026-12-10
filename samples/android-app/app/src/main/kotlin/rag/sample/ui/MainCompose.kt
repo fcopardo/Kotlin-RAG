@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import rag.sample.main.MainState
 import rag.sample.main.ModelSection
+import rag.sample.main.ResultSection
+import rag.search.Hit
 
 /**
  * [MainUi] with Compose (Phase 15 step 3): the same screen as [MainViews], element for element, in the same order and
@@ -99,7 +101,7 @@ class MainCompose(
     }
 }
 
-/** The main screen's content: see [MainCompose]. */
+/** The main screen's content, a section per composable: see [MainCompose]. */
 @Composable
 internal fun MainScreen(state: MainState, kindLabels: List<String>, languageLabels: List<String>, events: MainUi.Events) {
     Column(
@@ -109,56 +111,76 @@ internal fun MainScreen(state: MainState, kindLabels: List<String>, languageLabe
             .padding(start = px(48), top = px(24), end = px(48), bottom = px(48)),
     ) {
         Text(state.status)
-        when (val models = state.models) {
-            ModelSection.Empty -> Unit
-            ModelSection.ChooseAgain -> Button(onClick = events::chooseAgain, modifier = Modifier.fillMaxWidth()) {
-                Text("Choose another search model")
-            }
-            is ModelSection.Offer -> {
-                Text("Choose a search model (you can change it later)")
-                models.entries.forEach { entry ->
-                    Button(onClick = { events.choose(entry.option) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(entry.label)
-                    }
-                    entry.note?.let { note -> Text(linked(note), fontSize = 12.sp) }
-                }
-            }
-        }
-        Button(onClick = events::addFile, modifier = Modifier.fillMaxWidth()) { Text("Add a book, document or source file") }
-        Button(onClick = events::indexFolder, modifier = Modifier.fillMaxWidth()) { Text("Index the books folder") }
-        var query by remember { mutableStateOf(TextFieldValue(state.form.query)) }
-        var subject by remember { mutableStateOf(TextFieldValue(state.form.subject)) }
-        LaunchedEffect(state.form.query) {
-            if (query.text != state.form.query) query = TextFieldValue(state.form.query, TextRange(state.form.query.length))
-        }
-        LaunchedEffect(state.form.subject) {
-            if (subject.text != state.form.subject) subject = TextFieldValue(state.form.subject, TextRange(state.form.subject.length))
-        }
-        TextField(
-            value = query,
-            onValueChange = { query = it; events.queryChanged(it.text) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Ask something about your books") },
-        )
-        TextField(
-            value = subject,
-            onValueChange = { subject = it; events.subjectChanged(it.text) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Subject filter (optional), e.g. android") },
-        )
+        Models(state.models, events)
+        LibraryButtons(events)
+        SearchField(state.form.query, "Ask something about your books", events::queryChanged)
+        SearchField(state.form.subject, "Subject filter (optional), e.g. android", events::subjectChanged)
         Filter(kindLabels, state.form.kindIndex, events::kindChanged)
         Filter(languageLabels, state.form.languageIndex, events::languageChanged)
-        Button(onClick = events::search, modifier = Modifier.fillMaxWidth()) { Text("Search") }
-        if (state.summary.isNotEmpty()) Text(state.summary)
-        state.results.forEach { section ->
-            section.header?.let { header ->
-                Text(header, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = px(32), bottom = px(8)))
-            }
-            section.items.forEach { item ->
-                Text(item.text, Modifier.fillMaxWidth().clickable { events.open(item.hit) }.padding(vertical = px(24)))
+        WideButton("Search", events::search)
+        Results(state.summary, state.results, events::open)
+    }
+}
+
+/** The model section (rule 2): nothing, a way to choose again, or the first-run offer with its notes. */
+@Composable
+private fun Models(models: ModelSection, events: MainUi.Events) {
+    when (models) {
+        ModelSection.Empty -> Unit
+        ModelSection.ChooseAgain -> WideButton("Choose another search model", events::chooseAgain)
+        is ModelSection.Offer -> {
+            Text("Choose a search model (you can change it later)")
+            models.entries.forEach { entry ->
+                WideButton(entry.label) { events.choose(entry.option) }
+                entry.note?.let { note -> Text(linked(note), fontSize = 12.sp) }
             }
         }
     }
+}
+
+/** Adding a file and indexing the books folder (rule 3). */
+@Composable
+private fun LibraryButtons(events: MainUi.Events) {
+    WideButton("Add a book, document or source file", events::addFile)
+    WideButton("Index the books folder", events::indexFolder)
+}
+
+/**
+ * A search form field (rule 4): it keeps its own text, so typing never waits for the model, reports every change, and
+ * follows [value] when the state changes it (a script fills the form).
+ */
+@Composable
+private fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) {
+    var field by remember { mutableStateOf(TextFieldValue(value)) }
+    LaunchedEffect(value) {
+        if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    }
+    TextField(
+        value = field,
+        onValueChange = { field = it; onChange(it.text) },
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder) },
+    )
+}
+
+/** The summary, then each section's header and results; a tap opens the hit (rules 7 and 8). */
+@Composable
+private fun Results(summary: String, results: List<ResultSection>, onOpen: (Hit) -> Unit) {
+    if (summary.isNotEmpty()) Text(summary)
+    results.forEach { section ->
+        section.header?.let { header ->
+            Text(header, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = px(32), bottom = px(8)))
+        }
+        section.items.forEach { item ->
+            Text(item.text, Modifier.fillMaxWidth().clickable { onOpen(item.hit) }.padding(vertical = px(24)))
+        }
+    }
+}
+
+/** A full-width button with [text]. */
+@Composable
+private fun WideButton(text: String, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(text) }
 }
 
 /** One of the two filters: a button showing the selected label, and the menu of all labels. */

@@ -72,35 +72,71 @@ class BookViewerCompose(private val activity: ComponentActivity) : BookViewerUi 
 
     @Composable
     private fun Content(screen: Screen?, page: Page?) {
-        val bars = Modifier.windowInsetsPadding(WindowInsets.systemBars)
+        val insets = Modifier.windowInsetsPadding(WindowInsets.systemBars)
         when (screen) {
             null -> Unit
-            is Screen.Message -> Text(screen.text, bars.padding(px(48)))
-            is Screen.Pdf -> Column(Modifier.fillMaxSize().then(bars)) {
-                Text(screen.title, Modifier.padding(start = px(32), top = px(16), end = px(32), bottom = px(16)))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Button(onClick = screen.onPrevious) { Text("◀") }
-                    Text(page?.label.orEmpty(), Modifier.weight(1f), textAlign = TextAlign.Center)
-                    Button(onClick = screen.onNext) { Text("▶") }
-                }
-                val scroll = rememberScrollState()
-                var height by remember { mutableIntStateOf(0) }
-                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-                    page?.let {
-                        Image(it.bitmap.asImageBitmap(), contentDescription = it.label, contentScale = ContentScale.FillWidth,
-                            modifier = Modifier.fillMaxWidth().onSizeChanged { size -> height = size.height })
-                    }
-                }
-                // Scroll so the highlight sits a little below the top, once the page has its height.
-                LaunchedEffect(page, height) {
-                    val top = page?.highlightTop ?: return@LaunchedEffect
-                    if (height > 0) scroll.scrollTo((top * height - 120).toInt().coerceAtLeast(0))
-                }
-            }
-            is Screen.Epub -> Column(Modifier.fillMaxSize().then(bars)) {
-                Text(screen.title, Modifier.padding(start = px(32), top = px(16), end = px(32), bottom = px(16)))
-                AndroidView(factory = { screen.web }, modifier = Modifier.weight(1f).fillMaxWidth())
+            is Screen.Message -> MessageContent(screen.text, insets)
+            is Screen.Pdf -> PdfContent(screen, page, insets)
+            is Screen.Epub -> EpubContent(screen, insets)
+        }
+    }
+
+    /** The whole screen is a message (the file can't be shown). */
+    @Composable
+    private fun MessageContent(text: String, modifier: Modifier = Modifier) {
+        Text(text, modifier.padding(px(48)))
+    }
+
+    /** The PDF screen: the title, the page bar, then the page. */
+    @Composable
+    private fun PdfContent(screen: Screen.Pdf, page: Page?, modifier: Modifier = Modifier) {
+        Column(modifier.fillMaxSize()) {
+            Title(screen.title)
+            PageBar(page?.label.orEmpty(), screen.onPrevious, screen.onNext)
+            PageImage(page, Modifier.weight(1f))
+        }
+    }
+
+    /** ◀, the page label, ▶. */
+    @Composable
+    private fun PageBar(label: String, onPrevious: () -> Unit, onNext: () -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Button(onClick = onPrevious) { Text("◀") }
+            Text(label, Modifier.weight(1f), textAlign = TextAlign.Center)
+            Button(onClick = onNext) { Text("▶") }
+        }
+    }
+
+    /** The rendered page, scrolled so its highlight (if any) sits a little below the top. */
+    @Composable
+    private fun PageImage(page: Page?, modifier: Modifier = Modifier) {
+        val scroll = rememberScrollState()
+        var height by remember { mutableIntStateOf(0) }
+        Box(modifier.fillMaxWidth().verticalScroll(scroll)) {
+            page?.let {
+                Image(it.bitmap.asImageBitmap(), contentDescription = it.label, contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().onSizeChanged { size -> height = size.height })
             }
         }
+        // Once the page has its height.
+        LaunchedEffect(page, height) {
+            val top = page?.highlightTop ?: return@LaunchedEffect
+            if (height > 0) scroll.scrollTo((top * height - 120).toInt().coerceAtLeast(0))
+        }
+    }
+
+    /** The EPUB screen: the title above the chapter's web page. */
+    @Composable
+    private fun EpubContent(screen: Screen.Epub, modifier: Modifier = Modifier) {
+        Column(modifier.fillMaxSize()) {
+            Title(screen.title)
+            AndroidView(factory = { screen.web }, modifier = Modifier.weight(1f).fillMaxWidth())
+        }
+    }
+
+    /** A screen's title line: the citation. */
+    @Composable
+    private fun Title(text: String) {
+        Text(text, Modifier.padding(start = px(32), top = px(16), end = px(32), bottom = px(16)))
     }
 }
