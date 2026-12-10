@@ -88,6 +88,42 @@ val checkRepositoryFiles by tasks.registering {
     }
 }
 
+/**
+ * Fails if a `core` file outside `rag/platform/jvm` uses Java (SPEC §23): `java.*`/`javax.*` names, `java.lang` classes
+ * called by name (`System.`, `Character.`, `Math.`, `Long.bitCount`…), `Charsets`, `"…".format`, `javaClass` and
+ * `::class.java`. Files in `core/java-allowlist.txt` are exempt until moved; a listed file with no Java left fails
+ * too, so the list only shrinks. Runs with `core`'s `check`.
+ */
+val checkCoreJava by tasks.registering {
+    group = "verification"
+    description = "Fails if core uses Java outside rag.platform.jvm (SPEC §23)."
+    val sources = layout.projectDirectory.dir("core/src/main/kotlin")
+    val allowList = layout.projectDirectory.file("core/java-allowlist.txt")
+    inputs.dir(sources)
+    inputs.file(allowList)
+    doLast {
+        val java = Regex(
+            // A class name only when bare: `Clock.System.now()` is Kotlin's, not java.lang.System.
+            """(?<![\w.])javax?\.[a-z]|(?<![\w.])(System|Character|Math|Charsets|Thread|Runtime|Objects|Arrays|Collections)\.|""" +
+                """(?<![\w.])(Long|Integer|Short|Byte|Double|Float)\.[a-z]|"[^"\n]*"\.format\(|\.javaClass\b|::class\.java\b""",
+        )
+        val root = sources.asFile
+        val allowed = allowList.asFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+        val using = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .filterNot { it.startsWith("rag/platform/jvm/") }
+            .filter { path -> java.containsMatchIn(root.resolve(path).readText()) }
+            .toSet()
+        val problems = (using - allowed).map { "uses Java outside rag/platform/jvm: $it" } +
+            (allowed - using).map { "no Java left, remove it from core/java-allowlist.txt: $it" }
+        if (problems.isNotEmpty()) throw GradleException(problems.sorted().joinToString("\n"))
+    }
+}
+
 subprojects {
     tasks.matching { it.name == "check" }.configureEach { dependsOn(rootProject.tasks.named("checkRepositoryFiles")) }
+}
+
+project(":core") {
+    tasks.matching { it.name == "check" }.configureEach { dependsOn(rootProject.tasks.named("checkCoreJava")) }
 }

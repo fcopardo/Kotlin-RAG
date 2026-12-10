@@ -1,0 +1,12 @@
+# Phase 15 step 4 (SPEC §23): core files that still use Java, until each is moved to Kotlin or behind rag.platform.
+# checkCoreJava fails on Java in any other core file outside rag/platform/jvm, and on a listed file with no Java left.
+rag/BookReader.kt
+rag/BookSource.kt
+rag/extract/DocumentCharset.kt
+rag/extract/Normalizer.kt
+rag/index/Indexer.kt
+rag/language/LanguageDetector.kt
+rag/search/Evaluation.kt
+rag/search/Searcher.kt
+rag/store/SqlConnection.kt
+rag/structure/Segmenter.kt

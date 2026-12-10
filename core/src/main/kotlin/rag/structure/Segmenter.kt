@@ -2,6 +2,7 @@ package rag.structure
 
 import rag.extract.ExtractedBook
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /** A phrase's inclusive char range in the book text. */
 data class PhraseSpan(val start: Int, val end: Int)
@@ -149,7 +150,7 @@ class Segmenter(@Suppress("UNUSED_PARAMETER") locale: Locale = Locale.ENGLISH, p
     private fun endsWithAbbreviation(phrase: String): Boolean {
         val lastWord = phrase.substringAfterLast(' ').trimStart('(', '"', '“', '\'')
         // An initial: one uppercase letter (\p{Lu}) and a period.
-        val initial = lastWord.length == 2 && Character.getType(lastWord[0]) == Character.UPPERCASE_LETTER.toInt() && lastWord[1] == '.'
+        val initial = lastWord.length == 2 && lastWord[0].category == CharCategory.UPPERCASE_LETTER && lastWord[1] == '.'
         return lastWord.lowercase() in abbreviations || initial
     }
 
@@ -158,7 +159,7 @@ class Segmenter(@Suppress("UNUSED_PARAMETER") locale: Locale = Locale.ENGLISH, p
     private fun tokens(text: String, span: PhraseSpan): Double = words(text, span.start, span.end).size * 1.3
 
     /** The token estimate the size cap uses for `text[start..end]` (words × 1.3), rounded: for reports such as `rag structure`. */
-    fun tokenEstimate(text: String, start: Int, end: Int): Int = Math.round(words(text, start, end).size * 1.3).toInt()
+    fun tokenEstimate(text: String, start: Int, end: Int): Int = (words(text, start, end).size * 1.3).roundToLong().toInt()
 
     /** Runs of non-whitespace in `text[from..to]`, as ranges; whitespace as in the JDK's `\s`. */
     private fun words(text: String, from: Int, to: Int): List<IntRange> {

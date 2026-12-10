@@ -1,7 +1,5 @@
 package rag.embed
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -39,7 +37,7 @@ object Quantizer {
 
     fun hamming(a: LongArray, b: LongArray): Int {
         var d = 0
-        for (i in a.indices) d += java.lang.Long.bitCount(a[i] xor b[i])
+        for (i in a.indices) d += (a[i] xor b[i]).countOneBits()
         return d
     }
 
@@ -51,11 +49,17 @@ object Quantizer {
         return sum * scale
     }
 
-    fun bitsToBlob(bits: LongArray): ByteArray =
-        ByteBuffer.allocate(bits.size * 8).order(ByteOrder.LITTLE_ENDIAN).apply { bits.forEach(::putLong) }.array()
+    /** The bits as bytes, each long little-endian (lowest byte first). */
+    fun bitsToBlob(bits: LongArray): ByteArray {
+        val blob = ByteArray(bits.size * 8)
+        for (i in bits.indices) for (b in 0 until 8) blob[i * 8 + b] = (bits[i] ushr (8 * b)).toByte()
+        return blob
+    }
 
-    fun blobToBits(blob: ByteArray): LongArray {
-        val buffer = ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN)
-        return LongArray(blob.size / 8) { buffer.long }
+    /** [bitsToBlob] reversed; trailing bytes short of a long are ignored. */
+    fun blobToBits(blob: ByteArray): LongArray = LongArray(blob.size / 8) { i ->
+        var v = 0L
+        for (b in 0 until 8) v = v or ((blob[i * 8 + b].toLong() and 0xFF) shl (8 * b))
+        v
     }
 }

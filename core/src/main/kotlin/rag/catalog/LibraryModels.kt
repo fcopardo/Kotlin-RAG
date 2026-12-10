@@ -2,8 +2,6 @@ package rag.catalog
 
 import rag.store.BookModel
 import rag.store.BookRow
-import java.util.LinkedHashMap
-import java.util.HashMap
 
 /** Where a library is opened: the desktop (Ollama, or ONNX with `--onnx-dir`) or a phone (catalog builds). */
 enum class Platform { DESKTOP, PHONE }
@@ -41,17 +39,17 @@ object LibraryModels {
      */
     fun needed(books: List<BookRow>, catalog: ModelCatalog, platform: Platform, isAvailable: (String) -> Boolean): List<NeededModel> {
         val order = LinkedHashMap<String, MutableList<BookModel>>()
-        val ids = HashMap<String, java.util.TreeSet<Long>>()
+        val ids = HashMap<String, MutableSet<Long>>()
         for (book in books) for (bm in book.models) {
             order.getOrPut(bm.model) { mutableListOf() } += bm
-            ids.getOrPut(bm.model) { java.util.TreeSet() } += book.id
+            ids.getOrPut(bm.model) { mutableSetOf() } += book.id
         }
         return order.map { (s, bms) ->
             val available = isAvailable(s)
             NeededModel(
                 s,
                 catalog.byName(s),
-                ids.getValue(s).toList(),
+                ids.getValue(s).sorted(),
                 bms.all { it.status == "complete" },
                 available,
                 if (available) null else hint(s, catalog, platform),
