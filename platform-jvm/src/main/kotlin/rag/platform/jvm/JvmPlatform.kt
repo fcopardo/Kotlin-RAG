@@ -14,6 +14,8 @@ object JvmPlatform : Platform {
     override val unicode = JvmUnicodeText
     override val log = JvmLog
     override val plugins = JvmPlugins
+
+    override fun setting(name: String): String? = System.getProperty(name)
 }
 
 /** `java.text.Normalizer`. */

@@ -10,6 +10,8 @@ import rag.embed.EmbeddingModel
 import rag.embed.OllamaEmbedder
 import rag.index.Indexer
 import rag.index.UnitKind
+import rag.platform.jvm.index
+import rag.platform.jvm.load
 import rag.search.EvalQuestion
 import rag.search.Evaluation
 import rag.search.Mode

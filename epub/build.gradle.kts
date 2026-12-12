@@ -5,5 +5,6 @@ plugins {
 
 dependencies {
     api(project(":core"))
+    implementation(project(":platform-jvm"))
     implementation("org.jsoup:jsoup:1.23.2")
 }

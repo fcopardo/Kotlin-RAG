@@ -5,6 +5,7 @@ import rag.BookReader
 import rag.PageKind
 import rag.StructuredBook
 import rag.extract.ExtractedBook
+import rag.platform.jvm.read
 import rag.structure.ChapterPlan
 import rag.structure.ChapterStart
 import rag.structure.ChapterStrategy

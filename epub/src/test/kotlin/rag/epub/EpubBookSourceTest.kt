@@ -11,6 +11,8 @@ import rag.StructuredBook
 import rag.epub.TestEpubs.Doc
 import rag.epub.TestEpubs.Toc
 import rag.index.UnitKeys
+import rag.platform.jvm.read
+import rag.platform.jvm.sniff
 import rag.structure.ChapterStrategy
 import java.io.File
 import kotlin.test.Test

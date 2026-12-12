@@ -3,6 +3,8 @@ package rag.language
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import rag.index.Indexer
+import rag.platform.jvm.index
+import rag.platform.jvm.indexFolder
 import rag.search.Mode
 import rag.search.Searcher
 import rag.store.SqlDriver

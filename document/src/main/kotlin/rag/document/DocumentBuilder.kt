@@ -12,7 +12,6 @@ import rag.structure.ChapterStrategy
 import rag.structure.Chapters
 import rag.structure.OutlineChapters
 import rag.structure.Segmenter
-import java.util.Locale
 
 /** A heading found in a document: its text, its level (1 = top) and where it starts in the text. */
 data class Heading(val title: String, val level: Int, val offset: Int)
@@ -56,9 +55,8 @@ class DocumentBuilder(private val segmenter: Segmenter = Segmenter()) {
             starts.takeIf { it.size >= 2 } ?: listOf(ChapterStart(title ?: "Document", 1, 0)),
         )
         val chapters = Chapters.compute(book, plan.starts)
-        val locale = options.locale ?: Locale.ENGLISH
         return StructuredBook(
-            book, chapters, plan, Segmenter(locale).segment(book, chapters),
+            book, chapters, plan, Segmenter().segment(book, chapters),
             title = title, format = format, pageKind = PageKind.LOCATION, extractor = extractor,
             kind = kind.name,
         )

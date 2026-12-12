@@ -2,6 +2,7 @@ package rag
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
+import rag.platform.jvm.read
 import rag.structure.ChapterStrategy
 import java.io.File
 import kotlin.test.Test

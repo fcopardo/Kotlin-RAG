@@ -4,6 +4,7 @@ import org.junit.jupiter.api.io.TempDir
 import rag.SampleBook
 import rag.embed.FakeEmbedder
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.search.Mode
 import rag.search.Searcher
 import java.io.File

@@ -20,6 +20,7 @@ import rag.index.EmbedResult
 import rag.index.IndexResult
 import rag.index.Indexer
 import rag.language.DocumentLanguages
+import rag.platform.jvm.index
 import rag.search.Hit
 import rag.search.Mode
 import rag.search.Searcher

@@ -3,6 +3,7 @@ package rag.language
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Timeout
 import rag.BookReader
+import rag.platform.jvm.read
 import rag.structure.ChapterStrategy
 import java.io.File
 import kotlin.test.Test

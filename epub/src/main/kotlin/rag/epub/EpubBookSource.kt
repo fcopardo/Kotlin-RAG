@@ -7,6 +7,8 @@ import rag.RagException
 import rag.ReadOptions
 import rag.StructuredBook
 import rag.extract.ExtractedBook
+import rag.platform.BookInput
+import rag.platform.jvm.file
 import rag.structure.BoilerplateChapters
 import rag.structure.ChapterPlan
 import rag.structure.ChapterStart
@@ -15,29 +17,27 @@ import rag.structure.Chapters
 import rag.structure.OutlineChapters
 import rag.structure.OutlineEntry
 import rag.structure.Segmenter
-import java.io.File
-import java.util.Locale
 
 /** Reads a reflowable, DRM-free EPUB 2 or 3 (SPEC §16). */
 class EpubBookSource(private val textBuilder: EpubTextBuilder = EpubTextBuilder()) : BookSource {
     override val format = BookFormat.EPUB
     override val extractor = "jsoup-${org.jsoup.Jsoup::class.java.`package`?.implementationVersion ?: "1"}/norm-v1"
 
-    override fun read(file: File, options: ReadOptions): StructuredBook = EpubPackage.open(file).use { pkg ->
+    override fun read(input: BookInput, options: ReadOptions): StructuredBook = EpubPackage.open(input.file()).use { pkg ->
         // The nav document and documents a "Contents" entry points to are lists of titles, not text.
         fun all(entries: List<NavEntry>): List<NavEntry> = entries.flatMap { listOf(it) + all(it.children) }
         val contentsDocs = all(pkg.toc).filter { OutlineChapters.isContents(it.title) }.mapNotNull { it.path }.toSet()
         val documents = pkg.spine
             .filter { it.linear && !it.isNav && it.path !in contentsDocs }
             .mapNotNull { item -> pkg.read(item.path)?.let { item.path to it } }
-        if (documents.isEmpty()) throw RagException.BookUnreadable("EPUB has no readable documents in its reading order: $file")
+        if (documents.isEmpty()) throw RagException.BookUnreadable("EPUB has no readable documents in its reading order: ${input.label}")
 
         fun key(path: String, fragment: String?) = "$path#${fragment.orEmpty()}"
         val wanted = documents.map { key(it.first, null) }.toSet() +
             all(pkg.toc).mapNotNull { e -> e.path?.let { key(it, e.fragment) } } +
             pkg.pageList.map { key(it.path, it.fragment) }
         val built = textBuilder.build(documents, wanted)
-        if (built.text.isBlank()) throw RagException.BookUnreadable("EPUB has no text: $file")
+        if (built.text.isBlank()) throw RagException.BookUnreadable("EPUB has no text: ${input.label}")
         fun offset(path: String, fragment: String?) = built.targets[key(path, fragment)] ?: built.targets[key(path, null)]
 
         // Pages: printed pages from the page list, else fixed-size locations.
@@ -72,10 +72,9 @@ class EpubBookSource(private val textBuilder: EpubTextBuilder = EpubTextBuilder(
         val typedStarts = documents.filter { (_, html) -> BoilerplateChapters.byTypes(EpubPackage.structuralTypes(html)) }
             .mapNotNull { (path, _) -> built.targets[key(path, null)] }.toSet()
         val chapters = Chapters.markBoilerplate(Chapters.compute(book, plan.starts), typedStarts)
-        val locale = options.locale ?: pkg.language?.let { Locale.forLanguageTag(it) } ?: Locale.ENGLISH
         StructuredBook(
-            book, chapters, plan, Segmenter(locale).segment(book, chapters),
-            title = pkg.title ?: file.nameWithoutExtension, format = BookFormat.EPUB, pageKind = pageKind, extractor = extractor,
+            book, chapters, plan, Segmenter().segment(book, chapters),
+            title = pkg.title ?: input.name.substringBeforeLast('.'), format = BookFormat.EPUB, pageKind = pageKind, extractor = extractor,
             subjects = pkg.subjects,
         )
     }

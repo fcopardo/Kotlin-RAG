@@ -24,6 +24,10 @@ import rag.embed.Embedder
 import rag.embed.OllamaEmbedder
 import rag.DocumentKinds
 import rag.embed.OnnxModels
+import rag.platform.jvm.index
+import rag.platform.jvm.indexFolder
+import rag.platform.jvm.load
+import rag.platform.jvm.read
 import rag.summarize.SubjectIndexer
 import rag.summarize.Subjects
 import rag.index.EmbedResult

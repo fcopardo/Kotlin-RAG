@@ -8,7 +8,8 @@ import rag.StructuredBook
 import rag.extract.CodeListings
 import rag.extract.DocumentCharset
 import rag.extract.Normalizer
-import java.io.File
+import rag.platform.BookInput
+import rag.platform.readAll
 
 /**
  * Plain text and Markdown (SPEC §18.4). Markdown is read as the readable text it is: headings give
@@ -19,13 +20,13 @@ class TextBookSource(private val documents: DocumentBuilder = DocumentBuilder())
     override val format = BookFormat.TEXT
     override val extractor = "text/norm-v1"
 
-    override fun read(file: File, options: ReadOptions): StructuredBook {
-        val raw = DocumentCharset.read(file)
-        if (raw.isBlank()) throw RagException.BookUnreadable("Empty document: $file")
+    override fun read(input: BookInput, options: ReadOptions): StructuredBook {
+        val raw = DocumentCharset.decode(input.readAll())
+        if (raw.isBlank()) throw RagException.BookUnreadable("Empty document: ${input.label}")
         val parsed = MarkdownText.parse(raw)
-        if (parsed.text.isBlank()) throw RagException.BookUnreadable("Document has no text: $file")
+        if (parsed.text.isBlank()) throw RagException.BookUnreadable("Document has no text: ${input.label}")
         return documents.build(
-            parsed.text, parsed.title ?: file.nameWithoutExtension, format, extractor,
+            parsed.text, parsed.title ?: input.name.substringBeforeLast('.'), format, extractor,
             parsed.headings, parsed.codeRanges, options,
         )
     }

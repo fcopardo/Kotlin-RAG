@@ -2,6 +2,7 @@ package rag.epub
 
 import rag.BookReader
 import rag.PageKind
+import rag.platform.jvm.read
 import rag.structure.ChapterStrategy
 import java.io.File
 import kotlin.test.Test

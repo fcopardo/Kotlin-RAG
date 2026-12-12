@@ -6,6 +6,7 @@ import org.junit.jupiter.api.TestInstance
 import rag.embed.Embedder
 import rag.embed.FakeEmbedder
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.store.SqliteStore
 import java.io.File
 import java.nio.file.Files

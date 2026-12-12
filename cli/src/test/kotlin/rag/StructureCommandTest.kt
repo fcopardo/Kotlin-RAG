@@ -3,6 +3,7 @@ package rag
 import com.github.ajalt.clikt.testing.test
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.io.TempDir
+import rag.platform.jvm.read
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

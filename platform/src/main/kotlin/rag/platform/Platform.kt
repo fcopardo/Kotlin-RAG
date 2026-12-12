@@ -9,6 +9,9 @@ interface Platform {
     val unicode: UnicodeText
     val log: Log
     val plugins: Plugins
+
+    /** A setting the app was started with, or null: on the JVM a system property (`-Dname=value`). */
+    fun setting(name: String): String?
 }
 
 /** Unicode normalization, which needs tables too large to carry in plain Kotlin. */

@@ -3,6 +3,7 @@ package rag.android
 import rag.BookReader
 import rag.SampleBook
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.search.Searcher
 import rag.store.Goldens
 import rag.store.SqliteStore

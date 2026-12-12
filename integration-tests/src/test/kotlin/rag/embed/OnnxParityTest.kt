@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInstance
 import rag.BookReader
 import rag.index.Indexer
+import rag.platform.jvm.index
+import rag.platform.jvm.load
+import rag.platform.jvm.read
 import rag.search.Evaluation
 import rag.search.Mode
 import rag.search.Searcher

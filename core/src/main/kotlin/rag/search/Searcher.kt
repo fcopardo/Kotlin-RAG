@@ -11,6 +11,7 @@ import rag.index.UnitKind
 import rag.language.DocumentLanguages
 import rag.language.LanguageDetector
 import rag.language.KeywordAnalysis
+import rag.platform.defaultPlatform
 import rag.store.BookRow
 import rag.store.SqliteStore
 import rag.store.StoredUnit
@@ -75,7 +76,7 @@ class Searcher(
     private val store: SqliteStore,
     private val embedder: Embedder?,
     private val textCacheBooks: Int = 2,
-    private val warn: (String) -> Unit = { System.err.println("Warning: $it") },
+    private val warn: (String) -> Unit = { defaultPlatform.log.warn("Warning: $it") },
     /** Weight of the keyword list in the fusion (SPEC §8.3); the vector list has 1. */
     private val lexicalWeight: Double = LEXICAL_WEIGHT,
     /** Reciprocal rank fusion constant: smaller makes rank matter more (SPEC §8.3). */

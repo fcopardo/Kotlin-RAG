@@ -9,6 +9,10 @@ import rag.BookSource
 import rag.RagException
 import rag.ReadOptions
 import rag.StructuredBook
+import rag.platform.BookInput
+import rag.platform.jvm.fingerprint
+import rag.platform.jvm.read
+import rag.platform.jvm.sourceFor
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,7 +26,7 @@ class CodeRoutingTest {
 
     private class Fake(override val format: BookFormat) : BookSource {
         override val extractor = "fake"
-        override fun read(file: File, options: ReadOptions): StructuredBook = error("not read in this test")
+        override fun read(input: BookInput, options: ReadOptions): StructuredBook = error("not read in this test")
     }
 
     private val others = listOf(Fake(BookFormat.TEXT), Fake(BookFormat.HTML), Fake(BookFormat.PDF), Fake(BookFormat.EPUB), Fake(BookFormat.DOCX))

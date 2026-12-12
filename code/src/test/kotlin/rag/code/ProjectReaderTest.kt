@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import rag.index.Indexer
+import rag.platform.jvm.read
+import rag.platform.jvm.sha256
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest

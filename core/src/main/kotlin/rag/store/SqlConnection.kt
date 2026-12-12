@@ -1,6 +1,7 @@
 package rag.store
 
-import java.util.ServiceLoader
+import rag.platform.Platform
+import rag.platform.defaultPlatform
 
 /** A row of a query result. Column positions are 1-based; names are the result's column names. */
 interface SqlRow {
@@ -40,7 +41,7 @@ interface SqlConnection : AutoCloseable {
 }
 
 /**
- * Opens connections to a database file. Driver modules register theirs in
+ * Opens connections to a database file. Driver modules register theirs with the platform: on the JVM, in
  * `META-INF/services/rag.store.SqlDriver`.
  */
 interface SqlDriver {
@@ -51,12 +52,12 @@ interface SqlDriver {
 
     companion object {
         /**
-         * The installed driver to use: the one named by the system property `rag.sql.driver`, else
-         * JDBC when present (every desktop platform), else the only one installed (Android: bundled).
+         * The installed driver to use: the one named by the setting `rag.sql.driver` (a system property on the
+         * JVM), else JDBC when present (every desktop platform), else the only one installed (Android: bundled).
          */
-        fun default(): SqlDriver {
-            val installed = ServiceLoader.load(SqlDriver::class.java).toList()
-            val wanted = System.getProperty("rag.sql.driver")
+        fun default(platform: Platform = defaultPlatform): SqlDriver {
+            val installed = platform.plugins.installed(SqlDriver::class)
+            val wanted = platform.setting("rag.sql.driver")
             return installed.firstOrNull { it.name == (wanted ?: "jdbc") }
                 ?: installed.singleOrNull()?.takeIf { wanted == null }
                 ?: throw IllegalStateException("No SQL driver${wanted?.let { " named '$it'" } ?: ""} is installed (found: ${installed.map { it.name }})")

@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     api(project(":core"))
+    implementation(project(":platform-jvm"))
     implementation("org.apache.pdfbox:pdfbox:3.0.8")
     testFixturesApi("org.apache.pdfbox:pdfbox:3.0.8")
 }

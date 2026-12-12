@@ -5,6 +5,7 @@ import rag.SampleBook
 import rag.embed.FakeEmbedder
 import rag.extract.TestPdfs
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.store.SqliteStore
 import java.io.File
 import kotlin.test.AfterTest

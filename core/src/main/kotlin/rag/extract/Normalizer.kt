@@ -1,10 +1,12 @@
 package rag.extract
 
-import java.security.MessageDigest
-import java.text.Normalizer as JdkNormalizer
+import rag.platform.defaultPlatform
+import rag.util.Sha256
+import rag.util.toHex
 
 /** Text normalization and unit hashing (SPEC §5.2). Pure: no PDF or IO dependencies. */
 object Normalizer {
+    private val unicode = defaultPlatform.unicode
 
     private val lineEndings = Regex("\r\n?")
     // Invisible characters with no meaning for text search: zero-width space, word joiner, BOM.
@@ -21,7 +23,7 @@ object Normalizer {
 
     /** Produces the stored "book text" form. */
     fun normalize(raw: String): String {
-        var text = JdkNormalizer.normalize(raw, JdkNormalizer.Form.NFKC)
+        var text = unicode.nfkc(raw)
         text = lineEndings.replace(text, "\n")
         text = zeroWidth.replace(text, "")
         text = softHyphenAtLineEnd.replace(text, "").replace("\u00AD", "")
@@ -40,7 +42,7 @@ object Normalizer {
      * and drops blank lines so a listing stays one paragraph.
      */
     fun normalizeCode(raw: String): String {
-        var text = JdkNormalizer.normalize(raw, JdkNormalizer.Form.NFKC)
+        var text = unicode.nfkc(raw)
         text = lineEndings.replace(text, "\n")
         text = zeroWidth.replace(text, "").replace("\u00AD", "").replace('\t', ' ')
         text = trailingSpacePerLine.replace(text, "")
@@ -57,7 +59,7 @@ object Normalizer {
      * tabs and blank lines are kept: they carry structure (Python blocks, paragraph breaks).
      */
     fun normalizeSource(raw: String): String {
-        var text = JdkNormalizer.normalize(raw, JdkNormalizer.Form.NFC)
+        var text = unicode.nfc(raw)
         text = lineEndings.replace(text, "\n")
         text = zeroWidth.replace(text, "")
         text = trailingWhitespace.replace(text, "")
@@ -71,8 +73,6 @@ object Normalizer {
 
     /** First 16 hex chars of SHA-256 over the hash-normalized text. */
     fun hash(text: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(hashNormalize(text).toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }.substring(0, 16)
+        return Sha256.hash(hashNormalize(text).encodeToByteArray()).toHex().substring(0, 16)
     }
 }

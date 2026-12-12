@@ -6,11 +6,11 @@ import rag.ReadOptions
 import rag.embed.Embedder
 import rag.embed.Quantizer
 import rag.language.DocumentLanguages
+import rag.platform.BookInput
+import rag.platform.EntryKind
+import rag.platform.Platform
+import rag.platform.defaultPlatform
 import rag.store.SqliteStore
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
-import java.security.MessageDigest
 
 /** [skippedFiles]: what a code project's reader left out (`"<path>: <reason>"`); empty for documents and skipped runs. */
 data class IndexResult(val bookId: Long, val skipped: Boolean, val embedded: EmbedResult?, val skippedFiles: List<String> = emptyList())
@@ -33,15 +33,17 @@ class Indexer(
     private val store: SqliteStore,
     private val reader: BookReader = BookReader(),
     private val batchSize: Int = 32,
+    /** Where [indexFolder] finds its files. */
+    private val platform: Platform = defaultPlatform,
 ) {
     /**
-     * Indexes [file] (a book, document, source file or project folder) unless it is already there, by its
+     * Indexes [input] (a book, document, source file or project folder) unless it is already there, by its
      * fingerprint ([BookReader.fingerprint]: the file's SHA-256, or a project's), and [reindex] is false.
      * With an [embedder], it's checked before anything is committed, then paragraphs are embedded.
      * [language] (an ISO 639 code) overrides the detected language (SPEC §19.4).
      */
     fun index(
-        file: File,
+        input: BookInput,
         tocPages: Set<Int>? = null,
         reindex: Boolean = false,
         embedder: Embedder? = null,
@@ -51,19 +53,19 @@ class Indexer(
         onBatch: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): IndexResult {
         language?.let(DocumentLanguages::normalize)
-        val sha = reader.fingerprint(file)
+        val sha = reader.fingerprint(input)
         val existing = store.findBookBySha(sha)
         if (existing != null && !reindex) return IndexResult(existing, skipped = true, embedded = null)
 
         embedder?.checkAvailable()
-        val structured = reader.read(file, options = ReadOptions(tocPages = tocPages, locationSize = locationSize))
+        val structured = reader.read(input, options = ReadOptions(tocPages = tocPages, locationSize = locationSize))
         val bookId = store.insertBook(structured, sha, structured.extractor, replacing = existing, language = DocumentLanguages.of(structured, language))
         val embedded = embedder?.let { embed(bookId, it, embedDim, onBatch = onBatch) }
         return IndexResult(bookId, skipped = false, embedded = embedded, skippedFiles = structured.skippedFiles)
     }
 
     /**
-     * Indexes every document in [dir] as its own document (SPEC §18.5 step 5, `rag index --dir`), with the same
+     * Indexes every document in the folder [dir] (a path) as its own document (SPEC §18.5 step 5, `rag index --dir`), with the same
      * options as [index].
      *
      * **What it must do.** Go through a folder of notes, papers, contracts and books and index each file that
@@ -85,7 +87,7 @@ class Indexer(
      * 4. Call [onFile] with each result as soon as it is known, and return them all in order.
      */
     fun indexFolder(
-        dir: File,
+        dir: String,
         reindex: Boolean = false,
         embedder: Embedder? = null,
         embedDim: Int = DEFAULT_DIM,
@@ -103,11 +105,19 @@ class Indexer(
 
         // 3. Process each file
         val results = mutableListOf<FolderFile>()
-        for (file in files) {
-            val relPath = file.relativeTo(dir).path.replace('\\', '/')
+        for ((relPath, path) in files) {
+            val input = try {
+                platform.files.open(path)
+            } catch (e: IllegalArgumentException) {
+                // Gone or replaced since it was listed: not something a reader can read.
+                val result = FolderFile(relPath, FolderOutcome.NOT_A_DOCUMENT, detail = e.message)
+                onFile(result)
+                results += result
+                continue
+            }
             try {
                 // Check if a reader can handle this file
-                reader.sourceFor(file)
+                reader.sourceFor(input)
             } catch (e: RagException.BookUnreadable) {
                 val result = FolderFile(relPath, FolderOutcome.NOT_A_DOCUMENT, detail = e.message)
                 onFile(result)
@@ -116,7 +126,7 @@ class Indexer(
             }
 
             try {
-                val indexResult = index(file, reindex = reindex, embedder = embedder, embedDim = embedDim, locationSize = locationSize, language = language)
+                val indexResult = index(input, reindex = reindex, embedder = embedder, embedDim = embedDim, locationSize = locationSize, language = language)
                 val outcome = if (indexResult.skipped) FolderOutcome.ALREADY_INDEXED else FolderOutcome.INDEXED
                 val result = FolderFile(relPath, outcome, bookId = indexResult.bookId)
                 onFile(result)
@@ -134,20 +144,24 @@ class Indexer(
         return results
     }
 
-    private fun collectFiles(dir: File): List<File> {
-        val result = mutableListOf<File>()
-        collectFilesRecursive(dir, dir, result)
-        result.sortBy { it.relativeTo(dir).path }
+    /** The files under [dir] as (path relative to [dir], `/`-separated; full path), sorted by the relative path. */
+    private fun collectFiles(dir: String): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
+        collectFilesRecursive(dir, "", result)
+        result.sortBy { it.first }
         return result
     }
 
     /** Files under [current] (not the folder itself): links are never followed, hidden entries never taken. */
-    private fun collectFilesRecursive(current: File, base: File, result: MutableList<File>) {
-        current.listFiles()?.forEach { file ->
-            when {
-                Files.isSymbolicLink(file.toPath()) || file.name.startsWith(".") -> Unit
-                file.isDirectory -> collectFilesRecursive(file, base, result)
-                file.isFile -> result.add(file)
+    private fun collectFilesRecursive(current: String, relative: String, result: MutableList<Pair<String, String>>) {
+        platform.files.list(current).forEach { name ->
+            if (name.startsWith(".")) return@forEach
+            val path = platform.files.child(current, name)
+            val rel = if (relative.isEmpty()) name else "$relative/$name"
+            when (platform.files.kind(path)) {
+                EntryKind.FOLDER -> collectFilesRecursive(path, rel, result)
+                EntryKind.FILE -> result += rel to path
+                else -> Unit
             }
         }
     }
@@ -229,18 +243,5 @@ class Indexer(
 
     companion object {
         const val DEFAULT_DIM = 512
-
-        fun sha256(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    digest.update(buffer, 0, n)
-                }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it) }
-        }
     }
 }

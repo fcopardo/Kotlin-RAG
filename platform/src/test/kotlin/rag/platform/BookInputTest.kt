@@ -27,4 +27,14 @@ class BookInputTest {
         assertContentEquals(bytes, input.readAll(chunkSize = 7))
         assertContentEquals(ByteArray(0), BookInput.of("e", ByteArray(0)).readAll())
     }
+
+    @Test
+    fun `a folder has a path and no bytes`() {
+        val folder = BookInput.folder("/projects/app", "app")
+        assertEquals(true, folder.isFolder)
+        assertEquals("/projects/app", folder.label)
+        assertEquals(0L, folder.size)
+        assertEquals(0, folder.read(0, 10).size)
+        assertEquals(false, input.isFolder)
+    }
 }

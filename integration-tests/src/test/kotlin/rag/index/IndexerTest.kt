@@ -6,6 +6,7 @@ import rag.SampleBook
 import rag.embed.Embedder
 import rag.embed.FakeEmbedder
 import rag.extract.Normalizer
+import rag.platform.jvm.index
 import rag.search.Mode
 import rag.search.Searcher
 import rag.store.BookModel

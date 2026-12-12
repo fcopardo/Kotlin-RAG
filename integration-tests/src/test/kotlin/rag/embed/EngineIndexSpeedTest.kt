@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.sentencepiece.SentencePiece
 import rag.store.SqliteStore
 import java.io.File

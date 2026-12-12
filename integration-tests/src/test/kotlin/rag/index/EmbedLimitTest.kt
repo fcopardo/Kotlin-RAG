@@ -3,6 +3,7 @@ package rag.index
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import rag.embed.FakeEmbedder
+import rag.platform.jvm.index
 import rag.search.Searcher
 import rag.store.SqliteStore
 import java.io.File

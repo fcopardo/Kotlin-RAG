@@ -10,6 +10,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import rag.platform.jvm.index
+import rag.platform.jvm.load
+import rag.platform.jvm.read
 import rag.search.Evaluation
 import rag.search.Mode
 import rag.search.Searcher

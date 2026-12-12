@@ -1,7 +1,6 @@
 package rag.structure
 
 import rag.extract.ExtractedBook
-import java.util.Locale
 import kotlin.math.roundToLong
 
 /** A phrase's inclusive char range in the book text. */
@@ -20,14 +19,14 @@ data class SegmentedChapter(val chapter: Chapter, val paragraphs: List<Paragraph
  *   whitespace, then an uppercase letter, digit or opening quote/bracket. An abbreviation list keeps
  *   "Dr. Lee" one sentence. A code listing's phrases are its lines.
  *   Not java.text.BreakIterator: the JDK's and Android's (ICU) disagree, and an index must come
- *   out the same on both (SPEC §15.8). [locale] is kept for callers; these rules are language-neutral.
+ *   out the same on both (SPEC §15.8). These rules are language-neutral.
  * - A paragraph over [maxTokens] (≈ words × 1.3) is split between phrases. A single phrase over
  *   the cap is split between words.
  *
  * Every span points at the exact book text: `text.substring(start, end + 1)` is the unit's text,
  * with no leading or trailing whitespace.
  */
-class Segmenter(@Suppress("UNUSED_PARAMETER") locale: Locale = Locale.ENGLISH, private val maxTokens: Int = 400) {
+class Segmenter(private val maxTokens: Int = 400) {
 
     // Blank lines and words are found with loops, not Regex: Kotlin's findAll makes a matcher per
     // match, and on Android each one copies its input into native memory that waits for a GC.
