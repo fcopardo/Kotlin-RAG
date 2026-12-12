@@ -85,6 +85,9 @@ class RagEngineDeviceTest {
         // EPUB: the XHTML document of chapter I holds the line.
         val document = locator.epubDocument(File(dir, "art-of-war-se.epub"), "All warfare is based on deception.")
         assertTrue(document != null && document.endsWith("chapter-1.xhtml"), "$document")
+        // A heading is also in the bibliography, which comes first in reading order: the chapter's TOC entry decides.
+        val heading = locator.epubDocument(File(dir, "art-of-war-se.epub"), "Laying Plans", chapter = "The Art of War › I: Laying Plans")
+        assertTrue(heading != null && heading.endsWith("chapter-1.xhtml"), "$heading")
     }
 
     @Test

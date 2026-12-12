@@ -3,6 +3,12 @@ package rag.platform.jvm
 import rag.platform.BookInput
 import rag.platform.EntryKind
 import rag.platform.FileSystem
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption
+import java.nio.file.Paths
 
 /**
  * [FileSystem] over `java.io.File` and `java.nio.file.Files` (part 4c-2). Plain JVM APIs that Android 8 (API 26) has
@@ -18,15 +24,29 @@ import rag.platform.FileSystem
  *    [FileBookInput] for [path].
  */
 object JvmFileSystem : FileSystem {
-    override fun kind(path: String): EntryKind? = TODO("part 4c-2")
+    override fun kind(path: String): EntryKind? = try {
+        val p = Paths.get(path)
+        when {
+            Files.isSymbolicLink(p) -> EntryKind.LINK
+            Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) -> EntryKind.FOLDER
+            Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS) -> EntryKind.FILE
+            Files.exists(p, LinkOption.NOFOLLOW_LINKS) -> EntryKind.OTHER
+            else -> null
+        }
+    } catch (_: InvalidPathException) {
+        null
+    }
 
-    override fun list(folder: String): List<String> = TODO("part 4c-2")
+    override fun list(folder: String): List<String> = File(folder).list()?.toList() ?: emptyList()
 
-    override fun child(folder: String, name: String): String = TODO("part 4c-2")
+    override fun child(folder: String, name: String): String = File(folder, name).path
 
-    override fun name(path: String): String = TODO("part 4c-2")
+    override fun name(path: String): String = File(path).name
 
-    override fun open(path: String): BookInput = TODO("part 4c-2")
+    override fun open(path: String): BookInput {
+        require(File(path).isFile) { "Not a file: $path" }
+        return FileBookInput(path)
+    }
 }
 
 /**
@@ -39,9 +59,24 @@ object JvmFileSystem : FileSystem {
  * every time (`use`). Returns exactly the bytes read.
  */
 class FileBookInput(override val path: String) : BookInput {
-    override val name: String get() = TODO("part 4c-2")
+    override val name: String get() = File(path).name
 
-    override val size: Long = 0L // part 4c-2: the file's length when opened
+    override val size: Long = File(path).length()
 
-    override fun read(offset: Long, length: Int): ByteArray = TODO("part 4c-2")
+    override fun read(offset: Long, length: Int): ByteArray {
+        require(offset >= 0 && length >= 0)
+        if (offset >= size || length == 0) return ByteArray(0)
+        val wanted = minOf(length.toLong(), size - offset).toInt()
+        val buf = ByteArray(wanted)
+        var got = 0
+        RandomAccessFile(path, "r").use { f ->
+            f.seek(offset)
+            while (got < wanted) {
+                val n = f.read(buf, got, wanted - got)
+                if (n < 0) break
+                got += n
+            }
+        }
+        return buf.copyOf(got)
+    }
 }

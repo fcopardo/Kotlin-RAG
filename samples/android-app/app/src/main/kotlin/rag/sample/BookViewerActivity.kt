@@ -106,7 +106,7 @@ class BookViewerActivity : ComponentActivity() {
             zip.getEntry(path)?.let { BookViewerUi.Resource(mimeType(it.name), zip.getInputStream(it)) }
         }, passages)
         lifecycleScope.launch {
-            val document = withContext(Dispatchers.IO) { HitLocator(this@BookViewerActivity).epubDocument(file, paragraph) }
+            val document = withContext(Dispatchers.IO) { HitLocator(this@BookViewerActivity).epubDocument(file, paragraph, intent.getStringExtra(EXTRA_CHAPTER)) }
             ui.loadEpub("https://$HOST/${document ?: zip.entries().asSequence().first { it.name.endsWith("html") }.name}")
         }
     }
@@ -129,6 +129,7 @@ class BookViewerActivity : ComponentActivity() {
         private const val EXTRA_PARAGRAPH = "paragraph"
         private const val EXTRA_SENTENCE = "sentence"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_CHAPTER = "chapter"
 
         fun open(context: Context, file: File, hit: Hit, citation: String) {
             context.startActivity(Intent(context, BookViewerActivity::class.java)
@@ -136,7 +137,8 @@ class BookViewerActivity : ComponentActivity() {
                 .putExtra(EXTRA_PAGE, hit.paragraph.pageStart)
                 .putExtra(EXTRA_PARAGRAPH, hit.paragraph.text)
                 .putExtra(EXTRA_SENTENCE, hit.phrase.text)
-                .putExtra(EXTRA_TITLE, citation))
+                .putExtra(EXTRA_TITLE, citation)
+                .putExtra(EXTRA_CHAPTER, hit.chapter.title))
         }
     }
 }
