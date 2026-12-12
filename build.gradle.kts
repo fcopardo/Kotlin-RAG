@@ -107,12 +107,15 @@ val checkCoreJava by tasks.registering {
             """(?<![\w.])javax?\.[a-z]|(?<![\w.])(System|Character|Math|Charsets|Thread|Runtime|Objects|Arrays|Collections)\.|""" +
                 """(?<![\w.])(Long|Integer|Short|Byte|Double|Float)\.[a-z]|"[^"\n]*"\.format\(|\.javaClass\b|::class\.java\b""",
         )
+        // Comments may name the Java class a Kotlin one replaces; only code counts.
+        val comment = Regex("""^\s*(//|/\*|\*).*$""", RegexOption.MULTILINE)
+        fun code(text: String) = text.replace(comment, "")
         val root = sources.asFile
         val allowed = allowList.asFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
         val using = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .filterNot { it.startsWith("rag/platform/jvm/") }
-            .filter { path -> java.containsMatchIn(root.resolve(path).readText()) }
+            .filter { path -> java.containsMatchIn(code(root.resolve(path).readText())) }
             .toSet()
         val problems = (using - allowed).map { "uses Java outside rag/platform/jvm: $it" } +
             (allowed - using).map { "no Java left, remove it from core/java-allowlist.txt: $it" }

@@ -15,7 +15,7 @@ import rag.store.BookRow
 import rag.store.SqliteStore
 import rag.store.StoredUnit
 import rag.summarize.Subjects
-import java.util.PriorityQueue
+import rag.util.BinaryHeap
 
 enum class Mode { HYBRID, LEXICAL, VECTOR }
 
@@ -515,7 +515,7 @@ class Searcher(
         // vectors back whatever the number of books. Distances are divided by the dimension, since
         // books may store different ones; for a single book that's the same order as raw distances.
         class Candidate(val distance: Double, val unitId: Long, val query: FloatArray)
-        val heap = PriorityQueue<Candidate>(compareByDescending { it.distance })
+        val heap = BinaryHeap<Candidate>(compareByDescending { it.distance })
         for (book in books.filter { it.model(model) != null }) {
             val dim = book.model(model)!!.dim
             if (dim > full.size) throw RagException.ModelMismatch("Book ${book.id} has $dim-dim vectors; the query has ${full.size}")
@@ -525,7 +525,7 @@ class Searcher(
             for (i in index.unitIds.indices) {
                 val distance = Quantizer.hamming(queryBits, index.bits[i]).toDouble() / dim
                 // Most vectors can't enter a full pool: skip them before allocating anything.
-                if (heap.size >= rescoreCount && distance >= heap.peek().distance) continue
+                if (heap.size >= rescoreCount && distance >= heap.peek()!!.distance) continue
                 heap += Candidate(distance, index.unitIds[i], query)
                 if (heap.size > rescoreCount) heap.poll()
             }

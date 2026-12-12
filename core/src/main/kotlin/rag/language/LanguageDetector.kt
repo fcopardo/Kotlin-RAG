@@ -1,6 +1,5 @@
 package rag.language
 
-import java.util.Locale
 
 /**
  * Detects the language of a text (SPEC §19.4, Phase 10 step 3): an ISO 639-1 code such as "en" or "es", or
@@ -91,14 +90,15 @@ object LanguageDetector {
     /**
      * The language of [text].
      *
-     * 1. Letters are the characters for which `Character.isLetter` is true; each is counted under its
-     *    `Character.UnicodeScript`. Fewer than [MIN_LETTERS] letters → [UNDETERMINED].
+     * 1. Letters are the characters for which `Char.isLetter()` is true; each is counted under its [Script]
+     *    ([Scripts.of]: scripts outside that list count together as OTHER). Fewer than [MIN_LETTERS] letters →
+     *    [UNDETERMINED].
      * 2. If one script other than LATIN holds at least half of the letters, the answer comes from the script:
      *    HAN → "zh", except "ja" when HIRAGANA and KATAKANA letters together are at least a tenth of all letters;
      *    HIRAGANA or KATAKANA → "ja"; HANGUL → "ko"; CYRILLIC → "ru"; ARABIC → "ar"; GREEK → "el"; HEBREW → "he";
-     *    DEVANAGARI → "hi"; THAI → "th"; any other script → [UNDETERMINED]. (HIRAGANA and KATAKANA count as one
+     *    DEVANAGARI → "hi"; THAI → "th"; OTHER → [UNDETERMINED]. (HIRAGANA and KATAKANA count as one
      *    script for the "half" test.)
-     * 3. Otherwise, words are the maximal runs of letters, lower-cased with `Locale.ROOT`. Fewer than [MIN_WORDS]
+     * 3. Otherwise, words are the maximal runs of letters, lower-cased with Kotlin's locale-independent `lowercase()`. Fewer than [MIN_WORDS]
      *    words → [UNDETERMINED].
      * 4. Each language in [PROFILES] scores the number of words (with repeats) in its set. Take the best and the
      *    second best score.
@@ -109,25 +109,25 @@ object LanguageDetector {
      */
     fun detect(text: String): String {
         // Step 1: Count letters per Unicode script
-        val scriptCounts = mutableMapOf<Character.UnicodeScript, Int>()
+        val scriptCounts = mutableMapOf<Script, Int>()
         var totalLetters = 0
         var hiraganaCount = 0
         var katakanaCount = 0
 
         for (ch in text) {
-            if (!Character.isLetter(ch)) continue
-            val script = Character.UnicodeScript.of(ch.code)
-            if (script == Character.UnicodeScript.HIRAGANA) {
+            if (!ch.isLetter()) continue
+            val script = Scripts.of(ch)
+            if (script == Script.HIRAGANA) {
                 hiraganaCount++
                 totalLetters++
-                scriptCounts.merge(script, 1, Int::plus)
-            } else if (script == Character.UnicodeScript.KATAKANA) {
+                scriptCounts[script] = (scriptCounts[script] ?: 0) + 1
+            } else if (script == Script.KATAKANA) {
                 katakanaCount++
                 totalLetters++
-                scriptCounts.merge(script, 1, Int::plus)
+                scriptCounts[script] = (scriptCounts[script] ?: 0) + 1
             } else {
                 totalLetters++
-                scriptCounts.merge(script, 1, Int::plus)
+                scriptCounts[script] = (scriptCounts[script] ?: 0) + 1
             }
         }
 
@@ -138,13 +138,13 @@ object LanguageDetector {
         val hiraKataCombined = hiraganaCount + katakanaCount
 
         // Find the script with the highest count (considering Hira+Kata combined)
-        var bestScript: Character.UnicodeScript? = null
+        var bestScript: Script? = null
         var bestScriptCount = 0
 
         for ((script, count) in scriptCounts) {
-            val adjustedCount = if (script == Character.UnicodeScript.HIRAGANA) {
+            val adjustedCount = if (script == Script.HIRAGANA) {
                 hiraKataCombined
-            } else if (script == Character.UnicodeScript.KATAKANA) {
+            } else if (script == Script.KATAKANA) {
                 hiraKataCombined
             } else {
                 count
@@ -155,41 +155,41 @@ object LanguageDetector {
             }
         }
 
-        if (bestScript != Character.UnicodeScript.LATIN && bestScriptCount * 2 >= totalLetters) {
+        if (bestScript != Script.LATIN && bestScriptCount * 2 >= totalLetters) {
             // Map script to language
             return when (bestScript) {
-                Character.UnicodeScript.HAN -> {
+                Script.HAN -> {
                     // "ja" when Hiragana + Katakana letters together are at least a tenth of all letters
                     if (hiraKataCombined * 10 >= totalLetters) "ja" else "zh"
                 }
-                Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> "ja"
-                Character.UnicodeScript.HANGUL -> "ko"
-                Character.UnicodeScript.CYRILLIC -> "ru"
-                Character.UnicodeScript.ARABIC -> "ar"
-                Character.UnicodeScript.GREEK -> "el"
-                Character.UnicodeScript.HEBREW -> "he"
-                Character.UnicodeScript.DEVANAGARI -> "hi"
-                Character.UnicodeScript.THAI -> "th"
+                Script.HIRAGANA, Script.KATAKANA -> "ja"
+                Script.HANGUL -> "ko"
+                Script.CYRILLIC -> "ru"
+                Script.ARABIC -> "ar"
+                Script.GREEK -> "el"
+                Script.HEBREW -> "he"
+                Script.DEVANAGARI -> "hi"
+                Script.THAI -> "th"
                 else -> UNDETERMINED
             }
         }
 
         // Step 3: Word-based detection for Latin-script texts
-        // Words are maximal runs of letters, lower-cased with Locale.ROOT
+        // Words are maximal runs of letters, lower-cased independently of the locale
         val words = mutableListOf<String>()
         var currentWord = StringBuilder()
         for (ch in text) {
-            if (Character.isLetter(ch)) {
+            if (ch.isLetter()) {
                 currentWord.append(ch)
             } else {
                 if (currentWord.isNotEmpty()) {
-                    words.add(currentWord.toString().lowercase(Locale.ROOT))
+                    words.add(currentWord.toString().lowercase())
                     currentWord.clear()
                 }
             }
         }
         if (currentWord.isNotEmpty()) {
-            words.add(currentWord.toString().lowercase(Locale.ROOT))
+            words.add(currentWord.toString().lowercase())
         }
 
         if (words.size < MIN_WORDS) return UNDETERMINED

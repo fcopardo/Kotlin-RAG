@@ -5,7 +5,6 @@ rag/BookSource.kt
 rag/extract/DocumentCharset.kt
 rag/extract/Normalizer.kt
 rag/index/Indexer.kt
-rag/language/LanguageDetector.kt
 rag/search/Evaluation.kt
 rag/search/Searcher.kt
 rag/store/SqlConnection.kt
