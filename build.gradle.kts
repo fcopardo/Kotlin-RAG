@@ -89,15 +89,17 @@ val checkRepositoryFiles by tasks.registering {
 }
 
 /**
- * Fails if a `core` file outside `rag/platform/jvm` uses Java (SPEC §23): `java.*`/`javax.*` names, `java.lang` classes
+ * Fails if a `core` file outside `rag/platform/jvm`, or any `:platform` file, uses Java (SPEC §23): `java.*`/`javax.*` names, `java.lang` classes
  * called by name (`System.`, `Character.`, `Math.`, `Long.bitCount`…), `Charsets`, `"…".format`, `javaClass` and
  * `::class.java`. Files in `core/java-allowlist.txt` are exempt until moved; a listed file with no Java left fails
  * too, so the list only shrinks. Runs with `core`'s `check`.
  */
 val checkCoreJava by tasks.registering {
     group = "verification"
-    description = "Fails if core uses Java outside rag.platform.jvm (SPEC §23)."
+    description = "Fails if core uses Java outside rag.platform.jvm, or :platform uses any (SPEC §23)."
     val sources = layout.projectDirectory.dir("core/src/main/kotlin")
+    val platformSources = layout.projectDirectory.dir("platform/src/main/kotlin")
+    inputs.dir(platformSources)
     val allowList = layout.projectDirectory.file("core/java-allowlist.txt")
     inputs.dir(sources)
     inputs.file(allowList)
@@ -112,13 +114,14 @@ val checkCoreJava by tasks.registering {
         fun code(text: String) = text.replace(comment, "")
         val root = sources.asFile
         val allowed = allowList.asFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
-        val using = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(root).invariantSeparatorsPath }
-            .filterNot { it.startsWith("rag/platform/jvm/") }
-            .filter { path -> java.containsMatchIn(code(root.resolve(path).readText())) }
+        fun usingJava(dir: File) = dir.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { it.relativeTo(dir).invariantSeparatorsPath }
+            .filter { path -> java.containsMatchIn(code(dir.resolve(path).readText())) }
             .toSet()
+        val using = usingJava(root).filterNot { it.startsWith("rag/platform/jvm/") }.toSet()
         val problems = (using - allowed).map { "uses Java outside rag/platform/jvm: $it" } +
-            (allowed - using).map { "no Java left, remove it from core/java-allowlist.txt: $it" }
+            (allowed - using).map { "no Java left, remove it from core/java-allowlist.txt: $it" } +
+            usingJava(platformSources.asFile).map { "uses Java in :platform (its interfaces must be plain Kotlin): $it" }
         if (problems.isNotEmpty()) throw GradleException(problems.sorted().joinToString("\n"))
     }
 }

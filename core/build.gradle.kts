@@ -6,6 +6,9 @@ plugins {
 }
 
 dependencies {
+    // The platform services (SPEC §23): the interfaces are API; the JVM's implementations are only the default.
+    api(project(":platform"))
+    implementation(project(":platform-jvm"))
     // Search results and evaluation questions are @Serializable: part of the API.
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 }
