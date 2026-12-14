@@ -20,6 +20,7 @@ import rag.BookFormat
 import rag.BookFormats
 import rag.RagException
 import rag.android.HitLocator
+import rag.platform.jvm.sniff
 import rag.sample.ui.BookViewerCompose
 import rag.sample.ui.BookViewerUi
 import rag.sample.ui.BookViewerViews

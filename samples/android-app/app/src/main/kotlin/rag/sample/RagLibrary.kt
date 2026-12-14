@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import rag.embed.OnnxModel
 import rag.index.Indexer
+import rag.platform.jvm.sha256
 import rag.sentencepiece.SentencePiece
 import java.io.File
 

@@ -210,6 +210,14 @@ class RagEngine(
         return last
     }
 
+    /**
+     * Whether [embed] has a model to embed with: false with keyword search only, or when the model's files are
+     * missing. May load the default model, as [embed] would.
+     */
+    suspend fun canEmbed(): Boolean = locked {
+        provider.indexModels(DocumentLanguages.NONE).isNotEmpty() || provider.embedder() != null
+    }
+
     /** Embeds what [index] didn't finish (e.g. after a cancellation). */
     suspend fun embed(bookId: Long, progress: Progress = Progress { _, _ -> }): EmbedResult {
         if (provider.indexModels(DocumentLanguages.NONE).isNotEmpty()) {
