@@ -568,3 +568,28 @@ You can do the same from the screen:
   EPUB at the passage.
 
 Add `--ei openResult 0` to the search command to open the first result directly.
+
+### How the sample is built
+
+The screens sit behind three interfaces: `MainUi` (it renders a `MainState` and reports the user's actions as
+events), `TextViewerUi` and `BookViewerUi`. Each has an Android-views and a Compose implementation (`MainViews` /
+`MainCompose`, `TextViewerViews` / `TextViewerCompose`, `BookViewerViews` / `BookViewerCompose`); `--es ui
+views|compose` on any start picks one, and the choice is kept (`UiChoice`), so the viewers opened later use the
+same one.
+
+The main screen's logic is `MainModel`: plain Kotlin, events in, a `StateFlow<MainState>` out; everything
+Android-bound goes through `MainPorts`, which `MainActivity` implements. The jobs are plain suspend functions in
+`LibraryJobs`, run by name through `JobWorker` (WorkManager). The engine is leased: `RagLibrary.withEngine` hands
+it out, and a model change retires it, so it closes only when the last search or job is done (SPEC.md §23).
+
+To run its tests, publish the library first, then run the unit tests and the device tests:
+
+```bash
+./gradlew publishToMavenLocal
+```
+```bash
+./gradlew -p samples/android-app :app:testDebugUnitTest
+```
+```bash
+./gradlew -p samples/android-app :app:connectedDebugAndroidTest   # a phone attached
+```
