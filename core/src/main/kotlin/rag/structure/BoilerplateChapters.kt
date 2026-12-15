@@ -1,7 +1,5 @@
 package rag.structure
 
-import java.util.Locale
-
 /**
  * Which chapters of a book are boilerplate: title pages, imprints, colophons, copyright pages, licenses (SPEC §22).
  * Pure rules over titles and EPUB structural types; [Chapters.markBoilerplate] applies them to a book's chapters.
@@ -26,7 +24,7 @@ object BoilerplateChapters {
      * A chapter title reduced for comparison with [TITLES]:
      * 1. Keep only the text after the last `›` (U+203A), if there is one (a part's chapter: "Part › Colophon").
      * 2. Remove every `™` (U+2122) and `®` (U+00AE).
-     * 3. Lowercase with `Locale.ROOT`.
+     * 3. Lowercase (Kotlin's `lowercase()`, the same in every locale).
      * 4. Replace every run of whitespace (`\s`, any length) with one space.
      * 5. Remove leading and trailing characters that are not letters or digits (`Char.isLetterOrDigit`), such as
      *    spaces, `.`, `:`, `—`, quotes and `*`.
@@ -35,7 +33,7 @@ object BoilerplateChapters {
     fun normalize(title: String): String {
         var s = title.substringAfterLast('›') // U+203A; the whole title when absent
         s = s.replace("™", "").replace("®", "")
-        s = s.lowercase(Locale.ROOT)
+        s = s.lowercase()
         s = s.replace(Regex("\\s+"), " ")
         return s.trim { !it.isLetterOrDigit() }
     }
@@ -56,11 +54,11 @@ object BoilerplateChapters {
 
     /**
      * Whether a document's structural types mark it as boilerplate: true when any type, lowercased with
-     * `Locale.ROOT`, trimmed, and with a leading `doc-` removed, is in [TYPES]. Blank types are ignored.
+     * with `lowercase()`, trimmed, and with a leading `doc-` removed, is in [TYPES]. Blank types are ignored.
      * Example: `{"frontmatter", "titlepage"}` and `{"doc-colophon"}` are boilerplate; `{"frontmatter", "preface"}` and
      * `{"backmatter"}` are not.
      */
     fun byTypes(types: Set<String>): Boolean = types.any {
-        it.lowercase(Locale.ROOT).trim().removePrefix("doc-") in TYPES
+        it.lowercase().trim().removePrefix("doc-") in TYPES
     }
 }

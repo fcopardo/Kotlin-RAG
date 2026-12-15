@@ -43,7 +43,7 @@ object LibraryTasks {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failed[book.id] = e.message ?: e.javaClass.simpleName
+                failed[book.id] = e.message ?: e::class.simpleName.orEmpty()
             }
         }
         return LibraryEmbedResult(embedded, upToDate.map { it.id }, failed)

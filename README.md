@@ -361,13 +361,19 @@ RAG_OLLAMA=1 RAG_BOOK_PDF=~/Downloads/composeinternals.pdf ./gradlew test
 Gradle modules (package names are the same in all of them):
 
 ```
+platform/           the platform interfaces core needs: files, Unicode, log, plugins, `BookInput`
+platform-jvm/       their JVM and Android implementations
 core/               pipeline, chapters, segmentation, keys, store logic, search, evaluation, summary tree
 pdf-pdfbox/         PDF books (PDFBox)
 epub/               EPUB books (jsoup)
+document/           documents (Markdown, plain text, HTML, Word) and their structure
+code/               source code projects: per-language rules, files › classes › functions › lines
 store-jdbc/         SQLite driver for desktop (sqlite-jdbc)
 store-bundled/      SQLite driver for Android (androidx bundled)
 embed-ollama/       embeddings and summaries through Ollama
 embed-onnx/         in-process embeddings (ONNX Runtime) + WordPiece tokenizer
+tokenizer-sentencepiece/ SentencePiece and BPE tokenizers for ONNX models (a plugin)
+model-files/        model downloads and imports, checked against the catalog
 cli/                the `rag` command
 query-rewrite/      experimental query rewriting with a local model (not adopted, unpublished)
 integration-tests/  end-to-end tests, fixture EPUBs, evaluation sets, Android goldens
@@ -380,7 +386,8 @@ Libraries publish as `rag:<module>:0.1.0` (`./gradlew publishToMavenLocal`). The
 so apps on AGP 9's built-in Kotlin can use them.
 
 The core has no dependency on PDFBox, jsoup, SQLite drivers or HTTP; format readers and drivers
-plug in through `META-INF/services`.
+plug in through `META-INF/services`. It has no Java outside `rag.platform.jvm` either; Java `File` callers
+import the overloads from `rag.platform.jvm`.
 
 ### Agents (MCP and HTTP)
 
@@ -513,4 +520,8 @@ module should merge service files: `packaging.resources.merges += "META-INF/serv
 - **Done (Phase 14):** boilerplate chapters (title pages, imprints, colophons, copyright pages, the
   Project Gutenberg license) found from an EPUB's own markup or by title, searched at front-matter
   weight, left out of summaries, and marked in chapter lists (SPEC.md §22).
-- **Next:** multiplatform groundwork; the other open ideas are in SPEC.md §14.
+- **Done (Phase 15):** groundwork for multiplatform: the sample app's screens behind one UI interface per screen
+  (Android views or Compose, chosen with `--es ui views|compose`), and core's Java dependencies replaced by small
+  platform interfaces (`:platform`, `:platform-jvm`); no multiplatform module yet, and the library's behaviour,
+  index format and results are unchanged (SPEC.md §23).
+- **Next:** the library on iOS (Kotlin Multiplatform); the other open ideas are in SPEC.md §14.

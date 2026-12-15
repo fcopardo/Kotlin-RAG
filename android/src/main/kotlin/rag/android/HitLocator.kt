@@ -8,6 +8,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import rag.epub.EpubPackage
 import rag.epub.EpubTextBuilder
+import rag.epub.NavEntry
 import java.io.File
 
 /**
@@ -60,13 +61,35 @@ class HitLocator(context: Context) {
         }
     }
 
-    /** The zip path of the EPUB document (in reading order) that contains [text], or null. */
-    fun epubDocument(file: File, text: String): String? = EpubPackage.open(file).use { epub ->
+    /**
+     * The zip path of the EPUB document that contains [text], or null. A short paragraph can be in several documents
+     * (a chapter's heading is also listed in a bibliography): then the document that the table of contents gives for
+     * [chapter] wins when it holds [text]; else the first in reading order. [chapter] is a [rag.search.ChapterRef.title],
+     * the TOC titles from the top joined by " › " (`The Art of War › I: Laying Plans`); the entry whose titles match it
+     * all, else the first whose own title is its last part.
+     */
+    fun epubDocument(file: File, text: String, chapter: String? = null): String? = EpubPackage.open(file).use { epub ->
         val target = folded(text).take(PREFIX).takeIf { it.isNotEmpty() } ?: return null
-        epub.spine.filter { !it.isNav }.firstOrNull { item ->
-            val html = epub.read(item.path) ?: return@firstOrNull false
-            folded(EpubTextBuilder().build(listOf(item.path to html), emptySet()).text).contains(target)
-        }?.path
+        fun holds(path: String) = epub.read(path)?.let { html -> folded(EpubTextBuilder().build(listOf(path to html), emptySet()).text).contains(target) } == true
+        val tocPath = chapter?.let { tocPath(epub.toc, it) }
+        if (tocPath != null && holds(tocPath)) return tocPath
+        epub.spine.filter { !it.isNav }.firstOrNull { holds(it.path) }?.path
+    }
+
+    /** The path of [chapter]'s TOC entry (see [epubDocument]), or null. */
+    private fun tocPath(toc: List<NavEntry>, chapter: String): String? {
+        val entries = mutableListOf<Pair<String, NavEntry>>() // (folded titles from the top, entry), depth first
+        fun walk(list: List<NavEntry>, above: String) {
+            list.forEach { e ->
+                entries += (above + folded(e.title)) to e
+                walk(e.children, above + folded(e.title))
+            }
+        }
+        walk(toc, "")
+        val full = folded(chapter)
+        val last = folded(chapter.substringAfterLast(" › "))
+        return (entries.firstOrNull { it.first == full && it.second.path != null }
+            ?: entries.firstOrNull { folded(it.second.title) == last && it.second.path != null })?.second?.path
     }
 
     /** Glyphs grouped into lines: a new line starts where the baseline moves by more than half a glyph. */

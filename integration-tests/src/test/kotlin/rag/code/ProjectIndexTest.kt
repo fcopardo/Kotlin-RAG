@@ -3,6 +3,9 @@ package rag.code
 import org.junit.jupiter.api.io.TempDir
 import rag.embed.FakeEmbedder
 import rag.index.Indexer
+import rag.platform.jvm.index
+import rag.platform.jvm.read
+import rag.platform.jvm.sha256
 import rag.store.SqliteStore
 import java.io.File
 import kotlin.test.Test

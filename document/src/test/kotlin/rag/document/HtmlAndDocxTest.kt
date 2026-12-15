@@ -3,6 +3,8 @@ package rag.document
 import org.junit.jupiter.api.io.TempDir
 import rag.BookFormats
 import rag.BookFormat
+import rag.platform.jvm.read
+import rag.platform.jvm.sniff
 import rag.structure.ChapterStrategy
 import java.io.File
 import java.util.zip.ZipEntry

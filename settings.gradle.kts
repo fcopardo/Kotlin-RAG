@@ -23,6 +23,8 @@ rootProject.name = "rag"
 // SPEC §15.3: a pure core, one module per platform-specific piece, the desktop CLI, and the tests
 // that combine several modules.
 include(
+    ":platform",
+    ":platform-jvm",
     ":core",
     ":pdf-pdfbox",
     ":epub",

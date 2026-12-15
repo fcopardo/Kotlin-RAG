@@ -3,7 +3,6 @@ package rag.search
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import rag.extract.Normalizer
-import java.io.File
 
 /** One evaluation question (SPEC §11): a query and where its answer is in the book. */
 @Serializable
@@ -50,8 +49,8 @@ object Evaluation {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Reads a JSON Lines file; blank lines and lines starting with `//` are skipped. */
-    fun load(file: File): List<EvalQuestion> = file.readLines()
+    /** Reads JSON Lines text; blank lines and lines starting with `//` are skipped. */
+    fun parse(text: String): List<EvalQuestion> = text.lines()
         .map { it.trim() }
         .filter { it.isNotEmpty() && !it.startsWith("//") }
         .map { json.decodeFromString<EvalQuestion>(it) }

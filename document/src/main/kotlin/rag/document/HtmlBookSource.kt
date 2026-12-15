@@ -9,7 +9,8 @@ import rag.StructuredBook
 import rag.epub.EpubTextBuilder
 import rag.extract.DocumentCharset
 import rag.extract.Normalizer
-import java.io.File
+import rag.platform.BookInput
+import rag.platform.readAll
 
 /**
  * A standalone HTML page: a saved article, an exported document, generated documentation
@@ -23,18 +24,18 @@ class HtmlBookSource(
     override val format = BookFormat.HTML
     override val extractor = "jsoup-${Jsoup::class.java.`package`?.implementationVersion ?: "1"}/norm-v1"
 
-    override fun read(file: File, options: ReadOptions): StructuredBook {
-        val html = DocumentCharset.read(file)
+    override fun read(input: BookInput, options: ReadOptions): StructuredBook {
+        val html = DocumentCharset.decode(input.readAll())
         // The EPUB builder marks each element with an id; ask for the headings' ids so their
         // offsets come back exactly, after normalization has moved everything around.
         val document = Jsoup.parse(html, "")
         val headings = document.select("h1, h2, h3, h4, h5, h6").filter { it.text().isNotBlank() }
         headings.forEachIndexed { i, e -> if (e.id().isEmpty()) e.attr("id", "rag-heading-$i") }
-        val path = file.name
+        val path = input.name
         val wanted = headings.map { "$path#${it.id()}" }.toSet()
 
         val built = textBuilder.build(listOf(path to document.outerHtml()), wanted)
-        if (built.text.isBlank()) throw RagException.BookUnreadable("HTML page has no text: $file")
+        if (built.text.isBlank()) throw RagException.BookUnreadable("HTML page has no text: ${input.label}")
 
         val found = headings.mapNotNull { e ->
             built.targets["$path#${e.id()}"]?.let { at ->
@@ -43,7 +44,7 @@ class HtmlBookSource(
         }
         val title = document.title().trim().takeIf { it.isNotEmpty() }
             ?: found.firstOrNull { it.level == 1 }?.title
-            ?: file.nameWithoutExtension
+            ?: input.name.substringBeforeLast('.')
         return documents.build(built.text, title, format, extractor, found, built.codeRanges, options)
     }
 }

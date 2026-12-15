@@ -6,6 +6,7 @@ import rag.epub.TestEpubs
 import rag.epub.TestEpubs.Doc
 import rag.epub.TestEpubs.Toc
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.store.SqliteStore
 import java.io.File
 import kotlin.test.Test

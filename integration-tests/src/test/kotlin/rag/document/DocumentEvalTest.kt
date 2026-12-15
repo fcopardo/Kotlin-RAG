@@ -9,6 +9,9 @@ import org.junit.jupiter.api.Timeout
 import rag.BookReader
 import rag.extract.Normalizer
 import rag.index.Indexer
+import rag.platform.jvm.indexFolder
+import rag.platform.jvm.load
+import rag.platform.jvm.read
 import rag.search.EvalQuestion
 import rag.search.Evaluation
 import rag.search.Mode

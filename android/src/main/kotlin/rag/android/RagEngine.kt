@@ -20,6 +20,7 @@ import rag.index.EmbedResult
 import rag.index.IndexResult
 import rag.index.Indexer
 import rag.language.DocumentLanguages
+import rag.platform.jvm.index
 import rag.search.Hit
 import rag.search.Mode
 import rag.search.Searcher
@@ -207,6 +208,14 @@ class RagEngine(
             }
         }
         return last
+    }
+
+    /**
+     * Whether [embed] has a model to embed with: false with keyword search only, or when the model's files are
+     * missing. May load the default model, as [embed] would.
+     */
+    suspend fun canEmbed(): Boolean = locked {
+        provider.indexModels(DocumentLanguages.NONE).isNotEmpty() || provider.embedder() != null
     }
 
     /** Embeds what [index] didn't finish (e.g. after a cancellation). */

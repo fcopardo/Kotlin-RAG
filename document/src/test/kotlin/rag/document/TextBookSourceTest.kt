@@ -2,6 +2,7 @@ package rag.document
 
 import org.junit.jupiter.api.io.TempDir
 import rag.RagException
+import rag.platform.jvm.read
 import rag.structure.ChapterStrategy
 import java.io.File
 import kotlin.test.Test

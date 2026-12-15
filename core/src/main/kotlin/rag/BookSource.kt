@@ -1,10 +1,11 @@
 package rag
 
-import java.io.File
-import java.util.Locale
-import java.util.ServiceLoader
-import java.util.zip.ZipException
-import java.util.zip.ZipFile
+import rag.extract.DocumentCharset
+import rag.platform.BookInput
+import rag.platform.Platform
+import rag.platform.defaultPlatform
+import rag.util.ZipDirectory
+import rag.util.ZipFormatException
 
 enum class BookFormat { PDF, EPUB, TEXT, HTML, DOCX, CODE }
 
@@ -16,36 +17,37 @@ data class ReadOptions(
     val tocPages: Set<Int>? = null,
     /** Characters per location for an EPUB without a page list (SPEC §16.5). */
     val locationSize: Int = DEFAULT_LOCATION_SIZE,
-    /** Sentence-splitting locale; null uses the book's language, else English. */
-    val locale: Locale? = null,
 ) {
     companion object {
         const val DEFAULT_LOCATION_SIZE = 2000
     }
 }
 
-/** Turns a book file into a [StructuredBook] (SPEC §16.6). Everything after this is format-independent. */
+/**
+ * Turns a book into a [StructuredBook] (SPEC §16.6). Everything after this is format-independent. It reads a
+ * [BookInput], so any platform can feed it; `java.io.File` callers have `rag.platform.jvm.read`.
+ */
 interface BookSource {
     val format: BookFormat
 
     /** Recorded with each book, e.g. "pdfbox-3.0.8/norm-v1": what produced its text. */
     val extractor: String
 
-    fun read(file: File, options: ReadOptions = ReadOptions()): StructuredBook
+    fun read(input: BookInput, options: ReadOptions = ReadOptions()): StructuredBook
 
     /**
-     * What identifies this input for re-index detection (SPEC §18.4), or null for the SHA-256 of the
-     * file's bytes. A code project is a folder, so its source gives a fingerprint over its files.
+     * What identifies [input] for re-index detection (SPEC §18.4), or null for the SHA-256 of its bytes. A code
+     * project is a folder, so its source gives a fingerprint over its files.
      */
-    fun fingerprint(file: File): String? = null
+    fun fingerprint(input: BookInput): String? = null
 }
 
 /**
- * The book sources on the classpath (SPEC §15.3): each format module registers its source in
+ * The book sources the platform provides (SPEC §15.3): on the JVM, each format module registers its source in
  * `META-INF/services/rag.BookSource`, so the core never depends on PDFBox or jsoup.
  */
 object BookSources {
-    fun installed(): List<BookSource> = ServiceLoader.load(BookSource::class.java).toList()
+    fun installed(platform: Platform = defaultPlatform): List<BookSource> = platform.plugins.installed(BookSource::class)
 }
 
 object BookFormats {
@@ -63,30 +65,34 @@ object BookFormats {
     /** Enough of a document to tell its format; also enough to tell text from binary. */
     private const val HEAD_BYTES = 1024
 
-    /** Detects the format from the content, not the extension. */
-    fun sniff(file: File): BookFormat {
-        if (!file.isFile) throw RagException.BookUnreadable("Not a file: $file")
-        // Not readNBytes/readAllBytes: those are API 33 on Android (minSdk 26).
-        val head = file.inputStream().use { input -> ByteArray(1024).let { buf -> buf.copyOf(maxOf(0, input.read(buf))) } }
-        if (String(head, Charsets.ISO_8859_1).contains("%PDF-")) return BookFormat.PDF
+    /**
+     * Detects the format from the content, not the extension. An EPUB is a zip whose `mimetype` entry says so; one
+     * whose `mimetype` is compressed (the EPUB rules say it mustn't be) counts as an EPUB when it has the
+     * `META-INF/container.xml` every EPUB has, since reading it would need decompression.
+     */
+    fun sniff(input: BookInput): BookFormat {
+        if (input.isFolder) throw RagException.BookUnreadable("Not a file: ${input.label}")
+        val head = input.read(0, HEAD_BYTES)
+        if (DocumentCharset.latin1(head).contains("%PDF-")) return BookFormat.PDF
         if (head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
             val zipped = try {
-                ZipFile(file).use { zip ->
-                    val mimetype = zip.getEntry("mimetype")?.let { e -> zip.getInputStream(e).use { String(it.readBytes()).trim() } }
-                    when {
-                        mimetype == EPUB_MIMETYPE -> BookFormat.EPUB
-                        // A .docx is a zip whose main part is word/document.xml (SPEC §18.4).
-                        zip.getEntry("word/document.xml") != null -> BookFormat.DOCX
-                        else -> null
-                    }
+                val entries = ZipDirectory.entries(input)
+                val mimetype = entries.firstOrNull { it.name == "mimetype" }
+                val stored = mimetype?.let { ZipDirectory.storedContent(input, it) }?.decodeToString()?.trim()
+                when {
+                    stored == EPUB_MIMETYPE -> BookFormat.EPUB
+                    mimetype != null && stored == null && entries.any { it.name == "META-INF/container.xml" } -> BookFormat.EPUB
+                    // A .docx is a zip whose main part is word/document.xml (SPEC §18.4).
+                    entries.any { it.name == "word/document.xml" } -> BookFormat.DOCX
+                    else -> null
                 }
-            } catch (e: ZipException) {
-                throw RagException.BookUnreadable("Damaged zip file: $file (${e.message})", e)
+            } catch (e: ZipFormatException) {
+                throw RagException.BookUnreadable("Damaged zip file: ${input.label} (${e.message})", e)
             }
             if (zipped != null) return zipped
         }
         textFormat(head)?.let { return it }
-        throw RagException.BookUnreadable("Unsupported file (not a PDF, EPUB, Word, HTML or text file): $file")
+        throw RagException.BookUnreadable("Unsupported file (not a PDF, EPUB, Word, HTML or text file): ${input.label}")
     }
 
     /**
@@ -95,14 +101,11 @@ object BookFormats {
      */
     private fun textFormat(head: ByteArray): BookFormat? {
         if (head.isEmpty() || head.contains(0)) return null
-        val utf8 = try {
-            Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(head)).toString()
-        } catch (e: java.nio.charset.CharacterCodingException) {
-            null // may be a truncated multi-byte char at the 1 KB boundary, or another charset
-        }
+        // Null for a truncated multi-byte char at the 1 KB boundary, or another charset.
+        val utf8 = DocumentCharset.strictUtf8(head)
         val printable = head.count { val c = it.toInt() and 0xFF; c >= 0x20 || c == 0x09 || c == 0x0A || c == 0x0D }
         if (utf8 == null && printable < head.size * 95 / 100) return null
-        val text = (utf8 ?: String(head, Charsets.ISO_8859_1)).trimStart('\uFEFF', ' ', '\t', '\n', '\r').lowercase()
+        val text = (utf8 ?: DocumentCharset.latin1(head)).trimStart('\uFEFF', ' ', '\t', '\n', '\r').lowercase()
         val html = text.startsWith("<!doctype html") || text.startsWith("<html") || text.startsWith("<?xml") &&
             (text.contains("<html") || text.contains("<body"))
         return if (html) BookFormat.HTML else BookFormat.TEXT

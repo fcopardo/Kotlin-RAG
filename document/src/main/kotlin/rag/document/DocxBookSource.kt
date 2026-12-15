@@ -9,7 +9,8 @@ import rag.RagException
 import rag.ReadOptions
 import rag.StructuredBook
 import rag.extract.Normalizer
-import java.io.File
+import rag.platform.BookInput
+import rag.platform.jvm.file
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
@@ -26,16 +27,16 @@ class DocxBookSource(private val documents: DocumentBuilder = DocumentBuilder())
 
     private val headingStyle = Regex("^heading\\s*(\\d)$", RegexOption.IGNORE_CASE)
 
-    override fun read(file: File, options: ReadOptions): StructuredBook {
+    override fun read(input: BookInput, options: ReadOptions): StructuredBook {
         val (body, title) = try {
-            ZipFile(file).use { zip ->
+            ZipFile(input.file()).use { zip ->
                 val main = zip.getEntry("word/document.xml")
-                    ?: throw RagException.BookUnreadable("Not a Word document (no word/document.xml): $file")
+                    ?: throw RagException.BookUnreadable("Not a Word document (no word/document.xml): ${input.label}")
                 val xml = zip.getInputStream(main).use { String(it.readBytes(), Charsets.UTF_8) }
                 xml to docProperty(zip)
             }
         } catch (e: ZipException) {
-            throw RagException.BookUnreadable("Damaged Word document: $file (${e.message})", e)
+            throw RagException.BookUnreadable("Damaged Word document: ${input.label} (${e.message})", e)
         }
 
         val document = Jsoup.parse(body, "", Parser.xmlParser())
@@ -63,9 +64,9 @@ class DocxBookSource(private val documents: DocumentBuilder = DocumentBuilder())
             val at = append(text)
             level(block)?.let { headings += Heading(text, it, at) }
         }
-        if (out.isBlank()) throw RagException.BookUnreadable("Word document has no text: $file")
+        if (out.isBlank()) throw RagException.BookUnreadable("Word document has no text: ${input.label}")
 
-        val name = title ?: headings.firstOrNull { it.level == 0 }?.title ?: file.nameWithoutExtension
+        val name = title ?: headings.firstOrNull { it.level == 0 }?.title ?: input.name.substringBeforeLast('.')
         return documents.build(out.toString(), name, format, extractor, headings, emptyList(), options)
     }
 

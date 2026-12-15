@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import rag.extract.Normalizer
 import rag.extract.PdfExtractor
+import rag.platform.jvm.index
+import rag.platform.jvm.read
 import rag.structure.ChapterDetector
 import rag.structure.ChapterStrategy
 import java.io.File

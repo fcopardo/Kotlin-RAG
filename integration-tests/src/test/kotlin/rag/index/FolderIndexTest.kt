@@ -4,6 +4,7 @@ import org.junit.jupiter.api.io.TempDir
 import rag.RagException
 import rag.embed.Embedder
 import rag.embed.FakeEmbedder
+import rag.platform.jvm.indexFolder
 import rag.store.SqliteStore
 import java.io.File
 import kotlin.test.Test

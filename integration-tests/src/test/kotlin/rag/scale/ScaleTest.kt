@@ -3,6 +3,7 @@ package rag.scale
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import rag.embed.FakeEmbedder
 import rag.index.Indexer
+import rag.platform.jvm.load
 import rag.search.Evaluation
 import rag.search.Mode
 import rag.search.Searcher

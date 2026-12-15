@@ -34,6 +34,7 @@ kotlin {
 
 dependencies {
     api(project(":core"))
+    implementation(project(":platform-jvm"))
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
 

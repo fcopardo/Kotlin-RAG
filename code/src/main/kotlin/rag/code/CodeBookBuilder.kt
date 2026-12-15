@@ -15,7 +15,6 @@ import rag.structure.ChapterStrategy
 import rag.structure.Chapters
 import rag.structure.Segmenter
 import java.security.MessageDigest
-import java.util.Locale
 
 /** A file of a project: its relative `/`-separated [path] and its raw [bytes]. */
 class SourceFile(val path: String, val bytes: ByteArray)
@@ -44,7 +43,7 @@ object CodeBookBuilder {
      *   SHA-256 of its raw bytes, `start` and `end`.
      * No file with text → [RagException.BookUnreadable] (`"No source text in <name>"`).
      * Chapters: [CodeChapters.starts], plan strategy [ChapterStrategy.CODE] with the warnings,
-     * [Chapters.compute], then `Segmenter(options.locale ?: Locale.ENGLISH).segment`. The book: title
+     * [Chapters.compute], then `Segmenter().segment`. The book: title
      * [name], format [BookFormat.CODE], page kind [PageKind.FILE], extractor [EXTRACTOR], kind
      * `DocumentKinds.CODE.name`, the project files, and [skipped] (what the reader left out) as given.
      */
@@ -88,7 +87,7 @@ object CodeBookBuilder {
         val starts = CodeChapters.starts(text, scanned)
         val plan = ChapterPlan(ChapterStrategy.CODE, starts, warnings = warnings)
         val chapters = Chapters.compute(book, starts)
-        val segments = Segmenter(options.locale ?: Locale.ENGLISH).segment(book, chapters)
+        val segments = Segmenter().segment(book, chapters)
         return StructuredBook(
             book, chapters, plan, segments,
             title = name, format = BookFormat.CODE, pageKind = PageKind.FILE, extractor = EXTRACTOR,

@@ -3,6 +3,7 @@ package rag.sample
 import rag.BookFormat
 import rag.BookFormats
 import rag.RagException
+import rag.platform.jvm.sniff
 import java.io.File
 
 /** Which files of the books folder the library can read (no Android API: plain files). */

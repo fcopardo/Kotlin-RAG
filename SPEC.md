@@ -1940,3 +1940,89 @@ stay searchable, and chapter numbers, unit keys and citations are unchanged.
   `EpubPackage.structuralTypes`, `Searcher.downWeightFrontMatter`, and this section's first draft (§22–22.3 and the
   §5.7, §7, §8.3, §14 edits). Claude: the stubs, KDoc and tests, the EPUB and PDF wiring, the store and migration,
   summaries and subjects, the reports, README.
+
+## 23. Groundwork for multiplatform (Phase 15, 2026-12-14)
+
+Phase 15 prepares the code base for Kotlin Multiplatform. The sample app's screens moved behind one UI interface per
+screen with a reactive state, shown with Android views or with Compose, and core lost its Java dependencies behind
+small platform interfaces. There is no multiplatform module yet. The library's behaviour, its API apart from the
+`File` overloads (§23.2), its index format and its results are unchanged.
+
+### 23.1 The sample app
+- **One interface per screen:** `MainUi` (`render(state)` plus an `Events` interface the user's actions go through),
+  `TextViewerUi` and `BookViewerUi` (imperative: show a message, a PDF page, an EPUB chapter). Two implementations
+  each: `MainViews`, `TextViewerViews` and `BookViewerViews` (Android views built in code) and `MainCompose`,
+  `TextViewerCompose` and `BookViewerCompose` (Compose, Material 3, one composable per section). `UiChoice` picks
+  one: `--es ui views|compose` on any start, kept in prefs.
+- **The main screen's logic is plain Kotlin:** `MainModel` takes events and exposes `StateFlow<MainState>`; Android
+  stays behind `MainPorts`, which `MainActivity` implements. Reason: testable on the JVM with fakes, and shareable
+  later.
+- **Jobs:** `LibraryJobs` holds the work as plain suspend functions; `Jobs` maps a name to one, and `JobWorker`
+  (WorkManager) only runs them by name.
+- **The engine is leased:** `Retiring<T>` and `RagLibrary.withEngine { }`; a model change retires the engine
+  (`RagLibrary.reset()`), which closes only when the last lease ends. Before Phase 15 it was closed under running
+  searches, which failed with "connection is closed".
+- **Parity:** the same visible content and the same events; not pixel-identical. The Compose screens keep Material 3.
+- **Fixed on the way:** the EPUB viewer opens the hit's chapter: `HitLocator.epubDocument(file, text, chapter)` lets
+  the table of contents entry for the hit's chapter win over the first document holding the text, which was the
+  Bibliography for a chapter heading. Keywords-only re-index no longer reports already-indexed books as failed:
+  `RagEngine.canEmbed()` says whether there is a model to finish their vectors with.
+- **Tests:** `MainModelTest` (14, JVM), `RetiringTest` (4), and on the device `MainViewsTest` (4), `MainComposeTest`
+  (4), `TextViewerComposeTest` (1), `LibraryJobsTest` (1).
+
+### 23.2 Core without Java
+- **Kotlin first, abstraction second:** Java uses with a common Kotlin equivalent were replaced (ULong hex,
+  `countOneBits`, `kotlin.time.Clock`, Char categories, `kotlin.math`, `lowercase()`); small own code where none
+  exists: `BinaryHeap` (a twin of `java.util.PriorityQueue`, down to the backing order), `Scripts` (a Unicode script
+  table for the BMP replacing `Character.UnicodeScript`), `Sha256` (FIPS 180-4), `toHex()`, `ZipDirectory` (a zip's
+  central directory and stored entries, no decompression), `DocumentCharset` (strict UTF-8 with a Latin-1 fallback).
+- **What no target can share sits behind interfaces in `:platform`** (`rag.platform`, plain Kotlin): `Platform`
+  (`files`, `unicode`, `log`, `plugins`, `setting(name)`), `FileSystem` (by string path: `kind`, `list`, `child`,
+  `name`, `open`), `UnicodeText` (NFC, NFKC), `Log`, `Plugins` (installed implementations of an interface), and
+  `BookInput` (a book's name, optional path, size and bytes by range; `BookInput.of(name, bytes)`,
+  `BookInput.folder(path, name)`). Reason: what the browser and iOS lack (a file system, synchronous SHA-256,
+  ServiceLoader, system properties).
+- **`:platform-jvm` implements them for the JVM and Android** (`JvmPlatform`, `JvmFileSystem`, `FileBookInput`, …);
+  core reaches it in one place, `defaultPlatform`, which becomes `expect`/`actual` in a multiplatform build.
+- **API change:** `BookSource.read` and `fingerprint` take a `BookInput`; `Indexer.index` takes a `BookInput` and
+  `indexFolder` a path; `Evaluation.parse(text)`. The `java.io.File` overloads stay as extension functions in
+  `rag.platform.jvm` (core's `rag/platform/jvm/FileOverloads.kt`): callers add an import. `ReadOptions.locale` is
+  gone (no reader used it). The SQL driver setting `rag.sql.driver` comes through `Platform.setting`. An EPUB whose
+  `mimetype` entry is compressed is recognized by `META-INF/container.xml`.
+- **The guard:** `checkCoreJava` (with `core`'s `check`) fails on Java names in core outside `rag/platform/jvm` and
+  in `:platform` at all; comment lines don't count. Its temporary allow-list emptied file by file and is gone.
+- **The future multiplatform module** will be a Gradle `kotlin("multiplatform")` subproject of this build.
+
+### 23.3 Where it lives
+- Sample app (`samples/android-app`): `MainUi`, `TextViewerUi`, `BookViewerUi` and their implementations
+  (`MainViews`, `TextViewerViews`, `BookViewerViews`; `MainCompose`, `TextViewerCompose`, `BookViewerCompose`),
+  `UiChoice`; `MainModel`, `MainState`, `MainPorts` (`rag.sample.main`); `MainActivity`; `LibraryJobs`, `Jobs`,
+  `JobWorker`, `Retiring`, `RagLibrary` (`rag.sample`).
+- `:platform` (`rag.platform`): `Platform`, `FileSystem`, `UnicodeText`, `Log`, `Plugins`, `BookInput`.
+- `:platform-jvm` (`rag.platform.jvm`): `JvmPlatform`, `JvmFileSystem`, `FileBookInput`, `JvmUnicodeText`, `JvmLog`,
+  `JvmPlugins`.
+- `core`: `defaultPlatform` (`rag.platform`); the `File` overloads (`rag.platform.jvm`, `FileOverloads.kt`);
+  `BinaryHeap`, `Sha256`, `ZipDirectory`, `toHex` (`rag.util`); `Scripts` (`rag.language`); `DocumentCharset`
+  (`rag.extract`).
+- `android`: `RagEngine.canEmbed()`, `HitLocator.epubDocument(file, text, chapter)`.
+- `build.gradle.kts`: `checkCoreJava`.
+
+### 23.4 Release gate (2026-12-14)
+- `./gradlew check` green: 884 tests, 81 skipped (the opt-in ones), none failed; `checkRepositoryFiles` and
+  `checkCoreJava` (no allow-list) pass. New tests: `BinaryHeapTest` (4), `ScriptsTest` (2), `Sha256Test` (6),
+  `ZipDirectoryTest` (7), `HexTest` (1), `BookInputTest` (3), `JvmFileSystemTest` (7), and in the sample
+  `MainModelTest` (14), `RetiringTest` (4) and the device tests above.
+- Evaluation floors hold with Ollama and the local books (multilingual 4 tests, documents 6, code 5, EPUB 1, none
+  skipped).
+- Android goldens identical to `main`'s (`167a340`): unit keys, chapter lists and search lines unchanged.
+- Device tests (`.qwen-runs/checks/p14-gate-device.sh`, models pushed with `p15-push-models.sh` after the apps were
+  wiped): Pixel 8a (Android 17), all 30 instrumented tests pass in 388 s; Lenovo TB321FU (Android 16), all 30 pass in
+  123 s.
+- The sample on both phones: unit tests 18 of 18, device tests 10 of 10; the scripted scenarios from a clean install
+  give the same log lines with `--es ui views` and `--es ui compose`, on the Pixel and the Lenovo alike, and the same as
+  the Pixel's 2026-12-10 baseline.
+- Parts written by Qwen 4: `MainViews`, `TextViewerViews` (step 1), `MainViews` rendering the state (2c), `MainCompose`
+  and `TextViewerCompose` (3b), `BinaryHeap`, `Scripts`, `JvmFileSystem` and `FileBookInput`, `Sha256`,
+  `ZipDirectory`, and this section's first draft (§23–23.3, the README and `docs/ANDROID.md` edits). Claude: the
+  interfaces, stubs, KDoc and tests, `BookViewerUi` and its implementations, `MainModel`, the engine lease, the
+  `:platform` modules and core's rewiring, the two bug fixes, this gate.

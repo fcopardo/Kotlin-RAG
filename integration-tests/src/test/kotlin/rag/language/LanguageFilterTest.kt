@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
 import rag.index.Indexer
+import rag.platform.jvm.index
 import rag.search.Mode
 import rag.search.Searcher
 import rag.store.SqliteStore

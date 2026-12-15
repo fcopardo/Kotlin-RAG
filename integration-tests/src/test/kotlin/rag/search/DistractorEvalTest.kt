@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import rag.embed.OllamaEmbedder
 import rag.index.Indexer
+import rag.platform.jvm.index
+import rag.platform.jvm.load
 import rag.store.SqliteStore
 import java.io.File
 import java.nio.file.Files

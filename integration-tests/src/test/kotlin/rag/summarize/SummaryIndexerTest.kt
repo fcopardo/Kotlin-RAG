@@ -5,6 +5,7 @@ import rag.RagException
 import rag.embed.FakeEmbedder
 import rag.index.Indexer
 import rag.index.UnitKind
+import rag.platform.jvm.index
 import rag.search.MatchType
 import rag.search.Searcher
 import rag.store.SqliteStore

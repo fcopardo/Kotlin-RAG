@@ -16,7 +16,10 @@ data class JobStep(val label: String, val done: Long, val total: Long)
  * Each is resumable: run it again after a stop and it goes on where it was.
  */
 object LibraryJobs {
-    /** Indexes [files] one at a time (books already indexed are finished, not redone). A one-line summary. */
+    /**
+     * Indexes [files] one at a time. A book already indexed isn't redone; its embedding is finished when the engine has
+     * a model (with keyword search only, there is nothing to finish). A one-line summary.
+     */
     suspend fun indexFiles(engine: RagEngine, files: List<File>, step: (JobStep) -> Unit): String {
         var indexed = 0
         var already = 0
@@ -28,7 +31,7 @@ object LibraryJobs {
                 val result = engine.index(file) { done, total -> step(JobStep(label, done.toLong(), total.toLong())) }
                 if (result.skipped) {
                     already++
-                    if (engine.books().first { it.id == result.bookId }.embedStatus != "complete") {
+                    if (engine.books().first { it.id == result.bookId }.embedStatus != "complete" && engine.canEmbed()) {
                         engine.embed(result.bookId) { done, total -> step(JobStep(label, done.toLong(), total.toLong())) }
                     }
                 } else {

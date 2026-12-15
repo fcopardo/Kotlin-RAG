@@ -12,7 +12,6 @@ import rag.language.LanguageDetector
 import rag.structure.BoilerplateChapters
 import rag.summarize.BookSubject
 import rag.summarize.Subjects
-import java.time.Instant
 
 data class BookRow(
     val id: Long,
@@ -273,7 +272,7 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
             fileSha256, structured.title, structured.book.text, extractor,
             structured.plan.strategy.name.lowercase(), structured.plan.pageOffset,
             structured.format.name.lowercase(), structured.pageKind.name.lowercase(), structured.kind,
-            DocumentLanguages.normalize(language), Instant.now().toString(),
+            DocumentLanguages.normalize(language), now(),
         )
         batch("INSERT INTO page(book_id, page_no, char_start, label) VALUES (?,?,?,?)",
             structured.book.pageStarts.mapIndexed { i, start -> listOf(bookId, i + 1, start, structured.book.pageLabel(i + 1)) })
@@ -708,10 +707,14 @@ class SqliteStore(path: String, driver: SqlDriver = SqlDriver.default()) : AutoC
               UNIQUE (unit_id, level, depth, ordinal, model, prompt)
             )""".trimIndent()
 
-        /** Unit hashes are 16 hex chars (64 bits); stored as INTEGER, half the size of the text. */
-        fun hashToLong(hash: String): Long = java.lang.Long.parseUnsignedLong(hash, 16)
+        /** The current time as ISO 8601 (`2026-12-10T03:12:45.123Z`), for `created_at`. */
+        @OptIn(kotlin.time.ExperimentalTime::class)
+        fun now(): String = kotlin.time.Clock.System.now().toString()
 
-        fun longToHash(value: Long): String = java.lang.Long.toHexString(value).padStart(16, '0')
+        /** Unit hashes are 16 hex chars (64 bits); stored as INTEGER, half the size of the text. */
+        fun hashToLong(hash: String): Long = hash.toULong(16).toLong()
+
+        fun longToHash(value: Long): String = value.toULong().toString(16).padStart(16, '0')
 
         /** SPEC §7. Statements are separated by ';' and must not contain one themselves. */
         private val SCHEMA = """

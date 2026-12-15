@@ -8,6 +8,7 @@ import rag.extract.TestPdfs
 import rag.index.Indexer
 import rag.index.UnitKeys
 import rag.index.UnitKind
+import rag.platform.jvm.index
 import rag.store.SqliteStore
 import java.io.File
 import kotlin.test.AfterTest
